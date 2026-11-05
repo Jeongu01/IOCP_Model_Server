@@ -31,8 +31,10 @@ public:
 	LONG64 GetUpdateCount(UpdateType type) const { return _updateCount[type]; }
 	LONG GetPlayerCount() const { return _playerCount; }
 	LONG64 GetPlayerPoolUseCount() const { return _playerPool.GetUseCount(); }
+	DWORD GetPlayerPoolCapacity() const { return _playerPool.GetCapacityCount(); }
 	LONG GetJobQueueSize() const { return _jobQueue.GetSize(); }
 	LONG64 GetJobPoolUseCount() const { return _jobPool.GetUseCount(); }
+	DWORD GetJobPoolCapacity() const { return _jobPool.GetCapacityCount(); }
 
 private:
 	struct Job
