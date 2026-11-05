@@ -126,6 +126,7 @@
       <AdditionalIncludeDirectories>C:\Users\USER\문서\GitHub\IOCP_Model_Server\NetworkLibrary\CNetServer\CNetServer;C:\Users\USER\문서\GitHub\IOCP_Model_Server\MyLibrary;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <Optimization>Disabled</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
