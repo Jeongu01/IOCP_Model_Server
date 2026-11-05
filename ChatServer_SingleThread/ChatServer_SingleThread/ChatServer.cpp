@@ -84,7 +84,6 @@ void ChatServer::ProcessAccept(DWORD64 sessionID)
 	player->Init(sessionID, GetTickCount64());
 	_sessionMap[sessionID] = player;
 
-	_playerCount++;
 	_updateCount[UpdateType::UPDATE_ACCEPT]++;
 }
 
@@ -105,6 +104,8 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 
 	if (player->isLogin == TRUE)
 	{
+		_playerCount--;
+
 		auto iter = _accountMap.find(player->accountNo);
 		if (iter != _accountMap.end())
 			_accountMap.erase(player->accountNo);
@@ -113,7 +114,6 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 	_sessionMap.erase(sessionID);
 	_playerPool.Free(player);
 
-	_playerCount--;
 	_updateCount[UpdateType::UPDATE_RELEASE]++;
 }
 
@@ -197,6 +197,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 
 	player->accountNo = accountNo;
 	player->isLogin = TRUE;
+	_playerCount++;
 
 	// 다른 세션 같은 계정 로그인 -> 기존 계정 끊음
 	auto iter = _accountMap.find(accountNo);
