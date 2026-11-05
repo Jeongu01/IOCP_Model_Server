@@ -83,6 +83,9 @@ void ChatServer::ProcessAccept(DWORD64 sessionID)
 	Player* player = _playerPool.Alloc();
 	player->Init(sessionID, GetTickCount64());
 	_sessionMap[sessionID] = player;
+
+	_playerCount++;
+	_updateCount[UpdateType::UPDATE_ACCEPT]++;
 }
 
 void ChatServer::ProcessRelease(DWORD64 sessionID)
@@ -109,6 +112,9 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 
 	_sessionMap.erase(sessionID);
 	_playerPool.Free(player);
+
+	_playerCount--;
+	_updateCount[UpdateType::UPDATE_RELEASE]++;
 }
 
 void ChatServer::CheckTimeout()
@@ -137,15 +143,19 @@ void ChatServer::PacketProc(DWORD64 sessionID, Packet* packet)
 	switch (type)
 	{
 	case en_PACKET_CS_CHAT_REQ_LOGIN:
+		_updateCount[UpdateType::UPDATE_LOGIN]++;
 		PacketProcLogin(player, packet);
 		break;
 	case en_PACKET_CS_CHAT_REQ_SECTOR_MOVE:
+		_updateCount[UpdateType::UPDATE_SECTOR_MOVE]++;
 		PacketProcSectorMove(player, packet);
 		break;
 	case en_PACKET_CS_CHAT_REQ_MESSAGE:
+		_updateCount[UpdateType::UPDATE_MESSAGE]++;
 		PacketProcMessage(player, packet);
 		break;
 	case en_PACKET_CS_CHAT_REQ_HEARTBEAT:
+		_updateCount[UpdateType::UPDATE_HEARTBEAT]++;
 		PacketProcHeartbeat(player, packet);
 		break;
 	default:
@@ -338,6 +348,8 @@ void ChatServer::PushJob(Job::Type type, DWORD64 sessionID, Packet* packet)
 
 void ChatServer::HandleJob(Job* job)
 {
+	_updateTotal++;
+
 	switch (job->type)
 	{
 	case Job::ACCEPT:

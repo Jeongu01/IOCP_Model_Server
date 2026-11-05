@@ -16,6 +16,24 @@ public:
 	bool Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount);
 	void Stop();
 
+	enum UpdateType
+	{
+		UPDATE_ACCEPT,
+		UPDATE_RELEASE,
+		UPDATE_LOGIN,
+		UPDATE_SECTOR_MOVE,
+		UPDATE_MESSAGE,
+		UPDATE_HEARTBEAT,
+		UPDATE_TYPE_MAX,
+	};
+
+	LONG64 GetUpdateTotal() const { return _updateTotal; }
+	LONG64 GetUpdateCount(UpdateType type) const { return _updateCount[type]; }
+	LONG GetPlayerCount() const { return _playerCount; }
+	LONG64 GetPlayerPoolUseCount() const { return _playerPool.GetUseCount(); }
+	LONG GetJobQueueSize() const { return _jobQueue.GetSize(); }
+	LONG64 GetJobPoolUseCount() const { return _jobPool.GetUseCount(); }
+
 private:
 	struct Job
 	{
@@ -76,5 +94,9 @@ private:
 
 	jeongu::LockFreeMemoryPoolTLS<Player> _playerPool{ false, 10000, 0 };
 	jeongu::LockFreeMemoryPoolTLS<Job> _jobPool{ false, 5000, 0 };
+
+	volatile LONG64 _updateTotal = 0;
+	volatile LONG64 _updateCount[UPDATE_TYPE_MAX] = {};
+	volatile LONG _playerCount = 0;
 };
 
