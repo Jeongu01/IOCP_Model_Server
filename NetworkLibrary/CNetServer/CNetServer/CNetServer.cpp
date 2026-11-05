@@ -4,7 +4,9 @@
 
 CNetServer::CNetServer() :
 	m_hcp(NULL), m_listenSock(INVALID_SOCKET), m_isRunning(false), m_sessions(nullptr),
-	m_sessionCount(0), m_sessionIDGenerator(0), m_maxSessionCount(0), m_nagle(TRUE)
+	m_sessionCount(0), m_sessionIDGenerator(0), m_maxSessionCount(0), m_nagle(TRUE),
+	m_acceptTotal(0), m_recvMessageTotal(0), m_sendMessageTotal(0),
+	m_WSARecvTotal(0), m_WSASendTotal(0)
 {
 }
 
@@ -160,21 +162,6 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 	return true;
 }
 
-int CNetServer::getAcceptTPS()
-{
-	return 0;
-}
-
-int CNetServer::getRecvMessageTPS()
-{
-	return 0;
-}
-
-int CNetServer::getSendMessageTPS()
-{
-	return 0;
-}
-
 unsigned int __stdcall CNetServer::AcceptThread(LPVOID arg)
 {
 	CNetServer* server = (CNetServer*)arg;
@@ -198,6 +185,7 @@ void CNetServer::AcceptThreadMain()
 		{
 			break;
 		}
+		m_acceptTotal++;
 
 		// IP 및 포트 획득
 		char* ipStr = inet_ntoa(clientaddr.sin_addr);
@@ -367,6 +355,8 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 {
 	session->recvQ.MoveRear(cbTransferred);
 
+	LONG64 recvCount = 0;
+
 	while (true)
 	{
 		int useSize = session->recvQ.GetUseSize();
@@ -381,6 +371,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		// 패킷 코드 불일치
 		if (header._byteCode != Packet::PACKET_CODE)
 		{
+			InterlockedAdd64(&m_recvMessageTotal, recvCount);
 			ReturnSession(session);
 			return;
 		}
@@ -392,6 +383,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		// checksum 불일치
 		if (recvPacket->Decode() == false)
 		{
+			InterlockedAdd64(&m_recvMessageTotal, recvCount);
 			ReturnSession(session);
 			Packet::Free(recvPacket);
 			return;
@@ -399,13 +391,17 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 
 		OnRecv(session->sessionID, recvPacket);
 		Packet::Free(recvPacket);
+		recvCount++;
 	}
 
+	InterlockedAdd64(&m_recvMessageTotal, recvCount);
 	RecvPost(session);
 }
 
 void CNetServer::SendProc(Session* session, DWORD cbTransferred)
 {
+	InterlockedAdd64(&m_sendMessageTotal, session->sendingCount);
+
 	for (int i = 0; i < session->sendingCount; i++)
 		Packet::Free(session->sendingPackets[i]);
 	session->sendingCount = 0;
@@ -438,6 +434,7 @@ void CNetServer::RecvPost(Session* session)
 
 	ZeroMemory(&session->recvOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSARecv(session->sock, wsabuf, bufCount, NULL, &flags, (OVERLAPPED*)&session->recvOverlapped, NULL);
+	InterlockedIncrement64(&m_WSARecvTotal);
 	if (retval == SOCKET_ERROR)
 	{
 		int errCode = WSAGetLastError();
@@ -483,6 +480,7 @@ void CNetServer::SendPost(Session* session)
 	InterlockedIncrement(&session->ioCount);
 	ZeroMemory(&session->sendOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSASend(session->sock, wsabuf, count, NULL, 0, (OVERLAPPED*)&session->sendOverlapped, NULL);
+	InterlockedIncrement64(&m_WSASendTotal);
 	if (retval == SOCKET_ERROR)
 	{
 		int errCode = WSAGetLastError();

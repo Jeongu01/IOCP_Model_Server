@@ -49,9 +49,16 @@ public:
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) = 0; // 패킷 수신 완료 후 호출
 	virtual void OnError(int errorCode, std::wstring errorMsg) = 0;
 
-	int getAcceptTPS();
-	int getRecvMessageTPS();
-	int getSendMessageTPS();
+	/**
+	 * @brief 모니터링 누적 값 얻기
+	 * @param 없음
+	 * @return (LONG64)누적 횟수
+	 */
+	LONG64 GetAcceptTotal() const { return m_acceptTotal; }				// accpet 성공 횟수 
+	LONG64 GetRecvMessageTotal() const { return m_recvMessageTotal; }	// 
+	LONG64 GetSendMessageTotal() const { return m_sendMessageTotal; }	//
+	LONG64 GetWSARecvTotal() const { return m_WSARecvTotal; }			// WSARecv 호출 횟수
+	LONG64 GetWSASendTotal() const { return m_WSASendTotal; }			// WSASend 호출 횟수
 
 private:
 	// 스레드 진입점
@@ -87,4 +94,11 @@ private:
 	// 설정 옵션 보관
 	DWORD m_maxSessionCount;
 	BOOL m_nagle;
+
+	// 모니터링
+	alignas(64) volatile LONG64 m_acceptTotal;
+	alignas(64) volatile LONG64 m_recvMessageTotal;
+	alignas(64) volatile LONG64 m_sendMessageTotal;
+	alignas(64) volatile LONG64 m_WSARecvTotal;
+	alignas(64) volatile LONG64 m_WSASendTotal;
 };
