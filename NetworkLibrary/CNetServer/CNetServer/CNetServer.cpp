@@ -140,7 +140,8 @@ bool CNetServer::Disconnect(DWORD64 sessionID)
 	if (session == nullptr)
 		return false;
 
-	closesocket(session->sock);
+	if (InterlockedExchange(&session->isDisconnecting, TRUE) == FALSE)
+		CancelIoEx((HANDLE)session->sock, nullptr);
 
 	ReturnSession(session);
 	return true;
@@ -228,7 +229,7 @@ void CNetServer::AcceptThreadMain()
 		DWORD64 sessionID = (++m_sessionIDGenerator << Session::INDEX_BITS) | index;
 		session->Init(client_sock, sessionID, ipStr, port);
 
-		InterlockedIncrement(&session->ioCount);
+		InterlockedIncrement(&session->ioCount);	// Accept 몫 참조 카운트
 		InterlockedAnd(&session->ioCount, ~Session::RELEASE_FLAG);
 		InterlockedIncrement(&m_sessionCount);
 
@@ -237,7 +238,6 @@ void CNetServer::AcceptThreadMain()
 		OnAccept(sessionID);
 
 		// 첫 WSARecv
-		InterlockedIncrement(&session->ioCount);
 		RecvPost(session);
 
 		ReturnSession(session);
@@ -396,6 +396,8 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 
 	InterlockedAdd64(&m_recvMessageTotal, recvCount);
 	RecvPost(session);
+
+	ReturnSession(session);
 }
 
 void CNetServer::SendProc(Session* session, DWORD cbTransferred)
@@ -432,6 +434,11 @@ void CNetServer::RecvPost(Session* session)
 		bufCount = 2;
 	}
 
+	if (session->isDisconnecting == TRUE)
+		return;
+
+	InterlockedIncrement(&session->ioCount);
+
 	ZeroMemory(&session->recvOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSARecv(session->sock, wsabuf, bufCount, NULL, &flags, (OVERLAPPED*)&session->recvOverlapped, NULL);
 	InterlockedIncrement64(&m_WSARecvTotal);
@@ -445,8 +452,12 @@ void CNetServer::RecvPost(Session* session)
 				__debugbreak();
 			}
 			ReturnSession(session);
+			return;
 		}
 	}
+
+	if (session->isDisconnecting == TRUE)
+		CancelIoEx((HANDLE)session->sock, (LPOVERLAPPED)&session->recvOverlapped);
 }
 
 void CNetServer::SendPost(Session* session)
@@ -477,6 +488,9 @@ void CNetServer::SendPost(Session* session)
 	}
 	session->sendingCount = count;
 
+	if (session->isDisconnecting == TRUE)
+		return;
+
 	InterlockedIncrement(&session->ioCount);
 	ZeroMemory(&session->sendOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSASend(session->sock, wsabuf, count, NULL, 0, (OVERLAPPED*)&session->sendOverlapped, NULL);
@@ -494,4 +508,7 @@ void CNetServer::SendPost(Session* session)
 				ReleaseSession(session);
 		}
 	}
+
+	if (session->isDisconnecting == TRUE)
+		CancelIoEx((HANDLE)session->sock, (LPOVERLAPPED)&session->sendOverlapped);
 }

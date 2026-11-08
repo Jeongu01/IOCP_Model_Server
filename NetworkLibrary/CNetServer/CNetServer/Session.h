@@ -47,6 +47,7 @@ struct Session
 	USHORT port;
 	LONG ioCount;
 	LONG isSending;
+	LONG isDisconnecting;
 
 	Session() :
 		sock(INVALID_SOCKET),
@@ -58,7 +59,8 @@ struct Session
 		sendOverlapped(IOType::SEND),
 		port(0),
 		ioCount(RELEASE_FLAG),
-		isSending(FALSE)
+		isSending(FALSE),
+		isDisconnecting(TRUE)
 	{
 		ip[0] = '\0';
 	}
@@ -76,6 +78,7 @@ struct Session
 		recvQ.ClearBuffer();
 		sendingCount = 0;
 		isSending = FALSE;
+		isDisconnecting = FALSE;
 		sessionID = id;
 	}
 };
