@@ -410,8 +410,7 @@ void CNetServer::SendProc(Session* session, DWORD cbTransferred)
 
 	SendPost(session);
 
-	if (InterlockedDecrement(&session->ioCount) == 0)
-		ReleaseSession(session);
+	ReturnSession(session);
 }
 
 void CNetServer::RecvPost(Session* session)
@@ -504,8 +503,7 @@ void CNetServer::SendPost(Session* session)
 			{
 				__debugbreak();
 			}
-			if (InterlockedDecrement(&session->ioCount) == 0)
-				ReleaseSession(session);
+			ReturnSession(session);
 			return;
 		}
 	}
