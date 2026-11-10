@@ -175,8 +175,6 @@ void CNetServer::AcceptThreadMain()
 	SOCKET client_sock;
 	SOCKADDR_IN clientaddr;
 	int addrlen;
-	WSABUF wsabuf;
-	DWORD flags;
 
 	while (m_isRunning)
 	{
