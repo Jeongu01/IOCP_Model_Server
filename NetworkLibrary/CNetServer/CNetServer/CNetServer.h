@@ -72,6 +72,7 @@ private:
 	Session* AcquireSession(DWORD64 sessionID);
 	void ReturnSession(Session* session);
 	void ReleaseSession(Session* session);
+	void DisconnectSession(Session* session);
 
 	void RecvProc(Session* session, DWORD cbTransferred);
 	void SendProc(Session* session, DWORD cbTransferred);

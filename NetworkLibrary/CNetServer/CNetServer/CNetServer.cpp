@@ -349,6 +349,12 @@ void CNetServer::ReleaseSession(Session* session)
 	m_indexStack.Push((DWORD)(session - m_sessions));
 }
 
+void CNetServer::DisconnectSession(Session* session)
+{
+	if (InterlockedExchange(&session->isDisconnecting, TRUE) == FALSE)
+		CancelIoEx((HANDLE)session->sock, nullptr);
+}
+
 void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 {
 	session->recvQ.MoveRear(cbTransferred);
