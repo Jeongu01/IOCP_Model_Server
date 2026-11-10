@@ -140,8 +140,7 @@ bool CNetServer::Disconnect(DWORD64 sessionID)
 	if (session == nullptr)
 		return false;
 
-	if (InterlockedExchange(&session->isDisconnecting, TRUE) == FALSE)
-		CancelIoEx((HANDLE)session->sock, nullptr);
+	DisconnectSession(session);
 
 	ReturnSession(session);
 	return true;
@@ -376,6 +375,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		if (header._byteCode != Packet::PACKET_CODE)
 		{
 			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			DisconnectSession(session);
 			ReturnSession(session);
 			return;
 		}
@@ -388,6 +388,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		if (recvPacket->Decode() == false)
 		{
 			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			DisconnectSession(session);
 			ReturnSession(session);
 			Packet::Free(recvPacket);
 			return;
