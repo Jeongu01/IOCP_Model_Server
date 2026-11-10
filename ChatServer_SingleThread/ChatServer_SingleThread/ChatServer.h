@@ -10,6 +10,9 @@
 #define SECTOR_MAX_X		50
 #define SECTOR_MAX_Y		50
 
+#define TIMEOUT_CHECK_INTERVAL	20000	// 타임아웃 검사 주기 (20초)
+#define TIMEOUT_THRESHOLD		40000	// 타임아웃 판정 시간 (40초)
+
 class ChatServer : public CNetServer
 {
 public:
@@ -24,6 +27,7 @@ public:
 		UPDATE_SECTOR_MOVE,
 		UPDATE_MESSAGE,
 		UPDATE_HEARTBEAT,
+		UPDATE_TIMEOUT,
 		UPDATE_TYPE_MAX,
 	};
 
@@ -44,6 +48,7 @@ private:
 			ACCEPT,
 			RELEASE,
 			RECV,
+			TIMEOUT
 		};
 
 		Type type;
@@ -53,6 +58,8 @@ private:
 
 	static unsigned int WINAPI ContentsThread(LPVOID arg);
 	void ContentsThreadMain();
+	static unsigned int WINAPI TimerThread(LPVOID arg);
+	void TimerThreadMain();
 
 	// 가상함수 오버라이딩
 	virtual bool OnConnectionRequest(char* ip, SHORT port) override;
@@ -63,7 +70,7 @@ private:
 
 	void ProcessAccept(DWORD64 sessionID);
 	void ProcessRelease(DWORD64 sessionID);
-	void CheckTimeout();
+	void ProcessTimeout();
 
 	// 패킷 처리
 	void PacketProc(DWORD64 sessionID, Packet* packet);
@@ -92,6 +99,7 @@ private:
 	LockFreeQueue<Job*> _jobQueue;
 	HANDLE _jobEvent = NULL;
 	HANDLE _contentsThread = NULL;
+	HANDLE _timerThread = NULL;
 	bool _isRunning = false;
 
 	jeongu::LockFreeMemoryPoolTLS<Player> _playerPool{ false, 10000, 0 };

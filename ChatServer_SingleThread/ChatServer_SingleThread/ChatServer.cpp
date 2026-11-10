@@ -6,6 +6,7 @@ bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 	_jobEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
 	_isRunning = true;
 	_contentsThread = (HANDLE)_beginthreadex(NULL, 0, ContentsThread, this, 0, NULL);
+	_timerThread = (HANDLE)_beginthreadex(NULL, 0, TimerThread, this, 0, NULL);
 
 	return CNetServer::Start(ip, port, workerCount, activeCount, nagle, maxSessionCount);
 }
@@ -14,7 +15,9 @@ void ChatServer::Stop()
 {
 	_isRunning = false;
 	SetEvent(_jobEvent);
+	WaitForSingleObject(_timerThread, INFINITE);
 	WaitForSingleObject(_contentsThread, INFINITE);
+	CloseHandle(_timerThread);
 	CloseHandle(_contentsThread);
 
 	CNetServer::Stop();
@@ -30,11 +33,9 @@ unsigned int __stdcall ChatServer::ContentsThread(LPVOID arg)
 
 void ChatServer::ContentsThreadMain()
 {
-	ULONGLONG prev = GetTickCount64();
-
 	while (_isRunning)
 	{
-		::WaitForSingleObject(_jobEvent, 1000);
+		::WaitForSingleObject(_jobEvent, INFINITE);
 
 		Job* job;
 		while (_jobQueue.Dequeue(job))
@@ -42,12 +43,29 @@ void ChatServer::ContentsThreadMain()
 			HandleJob(job);
 			_jobPool.Free(job);
 		}
+	}
+}
+
+unsigned int __stdcall ChatServer::TimerThread(LPVOID arg)
+{
+	ChatServer* server = (ChatServer*)arg;
+	server->TimerThreadMain();
+	return 0;
+}
+
+void ChatServer::TimerThreadMain()
+{
+	ULONGLONG prev = GetTickCount64();
+
+	while (_isRunning)
+	{
+		Sleep(1000);
 
 		ULONGLONG now = GetTickCount64();
-		if (now - prev >= 1000)
+		if (now - prev >= TIMEOUT_CHECK_INTERVAL)
 		{
-			CheckTimeout();
-			prev += 1000;
+			PushJob(Job::TIMEOUT, 0, nullptr);
+			prev += TIMEOUT_CHECK_INTERVAL;
 		}
 	}
 }
@@ -117,15 +135,17 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 	_updateCount[UpdateType::UPDATE_RELEASE]++;
 }
 
-void ChatServer::CheckTimeout()
+void ChatServer::ProcessTimeout()
 {
 	ULONGLONG now = GetTickCount64();
 	for (auto& ref : _sessionMap)
 	{
 		Player* player = ref.second;
-		if (now - player->lastRecvTime >= 40000)
+		if (now - player->lastRecvTime >= TIMEOUT_THRESHOLD)
 			DisconnectPlayer(player);
 	}
+
+	_updateCount[UpdateType::UPDATE_TIMEOUT]++;
 }
 
 // 패킷 처리
@@ -362,6 +382,12 @@ void ChatServer::HandleJob(Job* job)
 	case Job::RECV:
 		PacketProc(job->sessionID, job->packet);
 		Packet::Free(job->packet);
+		break;
+	case Job::TIMEOUT:
+		ProcessTimeout();
+		break;
+	default:
+		__debugbreak();
 		break;
 	}
 }
