@@ -447,7 +447,8 @@ void CNetServer::RecvPost(Session* session)
 		int errCode = WSAGetLastError();
 		if (errCode != WSA_IO_PENDING)
 		{
-			if (errCode != WSAECONNRESET)
+			if (session->isDisconnecting == FALSE
+				&& errCode != WSAECONNRESET)
 			{
 				__debugbreak();
 			}
@@ -500,12 +501,14 @@ void CNetServer::SendPost(Session* session)
 		int errCode = WSAGetLastError();
 		if (errCode != WSA_IO_PENDING)
 		{
-			if (errCode != WSAECONNRESET)
+			if (session->isDisconnecting == FALSE
+				&& errCode != WSAECONNRESET)
 			{
 				__debugbreak();
 			}
 			if (InterlockedDecrement(&session->ioCount) == 0)
 				ReleaseSession(session);
+			return;
 		}
 	}
 
