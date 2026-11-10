@@ -368,17 +368,21 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 
 		NetServerHeader header;
 		session->recvQ.Peek((char*)&header, sizeof(header));
-		if (useSize < sizeof(header) + header._len)
-			break;
 
 		// 패킷 코드 불일치
-		if (header._byteCode != Packet::PACKET_CODE)
+		// 수신 길이 초과
+		if (header._byteCode != Packet::PACKET_CODE
+			|| header._len > Packet::eBUFFER_DEFAULT)
 		{
 			InterlockedAdd64(&m_recvMessageTotal, recvCount);
 			DisconnectSession(session);
 			ReturnSession(session);
 			return;
 		}
+
+		// 아직 다 받지 못함
+		if (useSize < sizeof(header) + header._len)
+			break;
 
 		Packet* recvPacket = Packet::Alloc();
 		session->recvQ.Dequeue(recvPacket->GetBufferPtr(), sizeof(header) + header._len);
