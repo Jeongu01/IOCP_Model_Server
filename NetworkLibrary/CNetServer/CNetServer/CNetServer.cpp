@@ -214,7 +214,7 @@ void CNetServer::AcceptThreadMain()
 		linger.l_linger = 0;
 		setsockopt(client_sock, SOL_SOCKET, SO_LINGER, (const char*)&linger, sizeof(linger));
 
-		// 비동기 send를 위한 송신 버퍼 크기 0으로 변경
+		// 커널 버퍼 복사 단계를 제거하기 위한 송신 버퍼 크기 0으로 변경
 		int sendBufSize = 0;
 		setsockopt(client_sock, SOL_SOCKET, SO_SNDBUF, (const char*)&sendBufSize, sizeof(sendBufSize));
 
