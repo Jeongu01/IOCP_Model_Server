@@ -5,18 +5,19 @@
 #include "PacketBuffer.h"
 #include "LockFreeQueue.h"
 
-enum class IOType
+enum class CompletionType
 {
-	RECV,
-	SEND,
+	RECV,			// WSARecv 완료
+	SEND,			// WSASend 완료
+	SEND_REQ,		// PQCS : 송신 요청
 };
 
 struct MyOverlapped
 {
 	OVERLAPPED overlapped;
-	IOType type;
+	CompletionType type;
 
-	MyOverlapped(IOType type) : type(type)
+	MyOverlapped(CompletionType type) : type(type)
 	{
 		ZeroMemory(&overlapped, sizeof(overlapped));
 	}
@@ -55,8 +56,8 @@ struct Session
 		recvQ(RECV_BUFFER_SIZE + 1),
 		sendingPackets(),
 		sendingCount(0),
-		recvOverlapped(IOType::RECV),
-		sendOverlapped(IOType::SEND),
+		recvOverlapped(CompletionType::RECV),
+		sendOverlapped(CompletionType::SEND),
 		port(0),
 		ioCount(RELEASE_FLAG),
 		isSending(FALSE),

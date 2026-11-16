@@ -2,6 +2,8 @@
 #include "CNetServer.h"
 #include "process.h"
 
+static MyOverlapped s_sendRequestedOverlapped(CompletionType::SEND_REQ);
+
 CNetServer::CNetServer() :
 	m_hcp(NULL), m_listenSock(INVALID_SOCKET), m_isRunning(false), m_sessions(nullptr),
 	m_sessionCount(0), m_sessionIDGenerator(0), m_maxSessionCount(0), m_nagle(TRUE),
@@ -156,7 +158,15 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 	packet->AddRef();
 	session->sendQ.Enqueue(packet);
 
-	SendPost(session);
+	if (InterlockedExchange(&session->isSending, TRUE) == FALSE)
+	{
+		if (FALSE == PostQueuedCompletionStatus(m_hcp, 0, (ULONG_PTR)session, (LPOVERLAPPED)&s_sendRequestedOverlapped))
+		{
+			DWORD errCode = GetLastError();
+			__debugbreak();
+		}
+		return true;
+	}
 
 	ReturnSession(session);
 	return true;
@@ -212,8 +222,8 @@ void CNetServer::AcceptThreadMain()
 		setsockopt(client_sock, SOL_SOCKET, SO_LINGER, (const char*)&linger, sizeof(linger));
 
 		// 커널 버퍼 복사 단계를 제거하기 위한 송신 버퍼 크기 0으로 변경
-		int sendBufSize = 0;
-		setsockopt(client_sock, SOL_SOCKET, SO_SNDBUF, (const char*)&sendBufSize, sizeof(sendBufSize));
+		//int sendBufSize = 0;
+		//setsockopt(client_sock, SOL_SOCKET, SO_SNDBUF, (const char*)&sendBufSize, sizeof(sendBufSize));
 
 		// Nagle 설정
 		if (m_nagle == FALSE)
@@ -255,12 +265,12 @@ void CNetServer::WorkerThreadMain()
 	while (1)
 	{
 		DWORD cbTransferred = -1;
-		DWORD64 sessionID = -1;
+		DWORD64 CompletionKey = -1;
 		MyOverlapped* overlapped;
-		retval = GetQueuedCompletionStatus(m_hcp, &cbTransferred, (PULONG_PTR)&sessionID, (LPOVERLAPPED*)&overlapped, INFINITE);
+		retval = GetQueuedCompletionStatus(m_hcp, &cbTransferred, (PULONG_PTR)&CompletionKey, (LPOVERLAPPED*)&overlapped, INFINITE);
 
 		// 종료 처리
-		if (cbTransferred == 0 && sessionID == 0 && overlapped == 0)
+		if (cbTransferred == 0 && CompletionKey == 0 && overlapped == 0)
 		{
 			break;
 		}
@@ -273,30 +283,30 @@ void CNetServer::WorkerThreadMain()
 		}
 
 		Session* session;
-		if (overlapped->type == IOType::RECV)
-			session = CONTAINING_RECORD(overlapped, Session, recvOverlapped);
-		else if (overlapped->type == IOType::SEND)
-			session = CONTAINING_RECORD(overlapped, Session, sendOverlapped);
-		else
+		switch (overlapped->type)
 		{
+		case CompletionType::RECV:
+			session = CONTAINING_RECORD(overlapped, Session, recvOverlapped);
+			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
+				ReturnSession(session);
+			else
+				RecvProc(session, cbTransferred);
+			break;
+		case CompletionType::SEND:
+			session = CONTAINING_RECORD(overlapped, Session, sendOverlapped);
+			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
+				ReturnSession(session);
+			else
+				SendProc(session, cbTransferred);
+			break;
+		case CompletionType::SEND_REQ:
+			session = (Session*)CompletionKey;
+			SendPost(session);
+			ReturnSession(session);
+			break;
+		default:
 			__debugbreak();
 			break;
-		}
-
-		// 에러 및 끊김 처리
-		if (retval == FALSE || cbTransferred == 0)
-		{
-			ReturnSession(session);
-			continue;
-		}
-
-		if (overlapped->type == IOType::RECV)
-		{
-			RecvProc(session, cbTransferred);
-		}
-		else if (overlapped->type == IOType::SEND)
-		{
-			SendProc(session, cbTransferred);
 		}
 	}
 }
