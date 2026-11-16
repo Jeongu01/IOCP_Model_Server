@@ -140,6 +140,7 @@
     <ClInclude Include="..\..\MyLibrary\LockFreeQueue.h" />
     <ClInclude Include="..\..\MyLibrary\LockFreeStack.h" />
     <ClInclude Include="..\..\MyLibrary\PacketBuffer.h" />
+    <ClInclude Include="..\..\MyLibrary\Profiler.h" />
     <ClInclude Include="..\..\MyLibrary\RingBuffer.h" />
     <ClInclude Include="..\..\NetworkLibrary\CNetServer\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\NetworkLibrary\CNetServer\CNetServer\Session.h" />
@@ -150,6 +151,7 @@
   <ItemGroup>
     <ClCompile Include="..\..\MyLibrary\CrashDump.cpp" />
     <ClCompile Include="..\..\MyLibrary\PacketBuffer.cpp" />
+    <ClCompile Include="..\..\MyLibrary\Profiler.cpp" />
     <ClCompile Include="..\..\MyLibrary\RingBuffer.cpp" />
     <ClCompile Include="..\..\NetworkLibrary\CNetServer\CNetServer\CNetServer.cpp" />
     <ClCompile Include="ChatServer.cpp">

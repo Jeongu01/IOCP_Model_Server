@@ -246,6 +246,7 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 	if (accountNo != player->accountNo)
 	{
 		DisconnectPlayer(player);
+		return;
 	}
 
 	// 섹터 범위 이상
@@ -301,6 +302,7 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 	if (accountNo != player->accountNo)
 	{
 		DisconnectPlayer(player);
+		return;
 	}
 
 	// 메시지 길이 부적절
