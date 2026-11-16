@@ -31,6 +31,31 @@ public:
 		UPDATE_TYPE_MAX,
 	};
 
+	enum DisconnectType
+	{
+		DISCONN_TIMEOUT,					// 타임 아웃
+
+		DISCONN_LOGIN_ALREADY,				// 로그인
+		DISCONN_LOGIN_BAD_LENGTH,
+		DISCONN_LOGIN_DUPLICATE,
+
+		DISCONN_MOVE_NOT_LOGIN,				// 섹터 이동
+		DISCONN_MOVE_BAD_LENGTH,
+		DISCONN_MOVE_ACCOUNT_MISMATCH,
+		DISCONN_MOVE_OUT_OF_RANGE,
+		//DISCONN_MOVE_SAME_SECTOR,
+
+		DISCONN_MSG_NOT_LOGIN,			// 채팅
+		DISCONN_MSG_NO_SECTOR,
+		DISCONN_MSG_BAD_LENGTH,
+		DISCONN_MSG_ACCOUNT_MISMATCH,
+		DISCONN_MSG_BAD_MSG_LENGTH,
+
+		DISCONN_UNKNOWN_TYPE,
+
+		DISCONN_TYPE_MAX
+	};
+
 	LONG64 GetUpdateTotal() const { return _updateTotal; }
 	LONG64 GetUpdateCount(UpdateType type) const { return _updateCount[type]; }
 	LONG GetPlayerCount() const { return _playerCount; }
@@ -39,6 +64,7 @@ public:
 	LONG GetJobQueueSize() const { return _jobQueue.GetSize(); }
 	LONG64 GetJobPoolUseCount() const { return _jobPool.GetUseCount(); }
 	DWORD GetJobPoolCapacity() const { return _jobPool.GetCapacityCount(); }
+	LONG64 GetDisconnectCount(DisconnectType type) const { return _disconnectCount[type]; }
 
 private:
 	struct Job
@@ -89,7 +115,7 @@ private:
 	void HandleJob(Job* job);
 
 	Player* FindPlayer(DWORD64 sessionID);
-	void DisconnectPlayer(Player* player);
+	void DisconnectPlayer(Player* player, DisconnectType type);
 
 private:
 	std::unordered_map<DWORD64, Player*> _sessionMap;
@@ -108,5 +134,6 @@ private:
 	volatile LONG64 _updateTotal = 0;
 	volatile LONG64 _updateCount[UPDATE_TYPE_MAX] = {};
 	volatile LONG _playerCount = 0;
+	volatile LONG64 _disconnectCount[DISCONN_TYPE_MAX] = {};
 };
 

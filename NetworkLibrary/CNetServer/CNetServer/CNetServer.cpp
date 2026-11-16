@@ -142,10 +142,10 @@ bool CNetServer::Disconnect(DWORD64 sessionID)
 	if (session == nullptr)
 		return false;
 
-	DisconnectSession(session);
+	bool isFirst = DisconnectSession(session);
 
 	ReturnSession(session);
-	return true;
+	return isFirst;
 }
 
 bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
@@ -358,10 +358,13 @@ void CNetServer::ReleaseSession(Session* session)
 	m_indexStack.Push((DWORD)(session - m_sessions));
 }
 
-void CNetServer::DisconnectSession(Session* session)
+bool CNetServer::DisconnectSession(Session* session)
 {
-	if (InterlockedExchange(&session->isDisconnecting, TRUE) == FALSE)
-		CancelIoEx((HANDLE)session->sock, nullptr);
+	if (InterlockedExchange(&session->isDisconnecting, TRUE) == TRUE)
+		return false;
+
+	CancelIoEx((HANDLE)session->sock, nullptr);
+	return true;
 }
 
 void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
@@ -380,12 +383,21 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		session->recvQ.Peek((char*)&header, sizeof(header));
 
 		// 패킷 코드 불일치
-		// 수신 길이 초과
-		if (header._byteCode != Packet::PACKET_CODE
-			|| header._len > Packet::eBUFFER_DEFAULT)
+		if (header._byteCode != Packet::PACKET_CODE)
 		{
 			InterlockedAdd64(&m_recvMessageTotal, recvCount);
-			DisconnectSession(session);
+			if (DisconnectSession(session))
+				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
+			ReturnSession(session);
+			return;
+		}
+
+		// 수신 길이 초과
+		if (header._len > Packet::eBUFFER_DEFAULT)
+		{
+			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			if (DisconnectSession(session))
+				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
 			ReturnSession(session);
 			return;
 		}
@@ -402,7 +414,8 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		if (recvPacket->Decode() == false)
 		{
 			InterlockedAdd64(&m_recvMessageTotal, recvCount);
-			DisconnectSession(session);
+			if (DisconnectSession(session))
+				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
 			ReturnSession(session);
 			Packet::Free(recvPacket);
 			return;
@@ -426,8 +439,6 @@ void CNetServer::SendProc(Session* session, DWORD cbTransferred)
 	for (int i = 0; i < session->sendingCount; i++)
 		Packet::Free(session->sendingPackets[i]);
 	session->sendingCount = 0;
-
-	InterlockedExchange(&session->isSending, FALSE);
 
 	SendPost(session);
 
@@ -483,14 +494,14 @@ void CNetServer::SendPost(Session* session)
 {
 	while (true)
 	{
-		if (InterlockedExchange(&session->isSending, TRUE) == TRUE)
-			return;
-
 		if (session->sendQ.GetSize() > 0)
 			break;
 
 		InterlockedExchange(&session->isSending, FALSE);
 		if (session->sendQ.GetSize() == 0)
+			return;
+
+		if (InterlockedExchange(&session->isSending, TRUE) == TRUE)
 			return;
 	}
 

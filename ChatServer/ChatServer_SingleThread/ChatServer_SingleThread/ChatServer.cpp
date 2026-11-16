@@ -142,7 +142,7 @@ void ChatServer::ProcessTimeout()
 	{
 		Player* player = ref.second;
 		if (now - player->lastRecvTime >= TIMEOUT_THRESHOLD)
-			DisconnectPlayer(player);
+			DisconnectPlayer(player, DisconnectType::DISCONN_TIMEOUT);
 	}
 
 	_updateCount[UpdateType::UPDATE_TIMEOUT]++;
@@ -179,7 +179,7 @@ void ChatServer::PacketProc(DWORD64 sessionID, Packet* packet)
 		PacketProcHeartbeat(player, packet);
 		break;
 	default:
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_UNKNOWN_TYPE);
 		break;
 	}
 }
@@ -192,7 +192,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	// 같은 세션 중복 로그인
 	if (player->isLogin == TRUE)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_LOGIN_ALREADY);
 		return;
 	}
 
@@ -200,7 +200,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(player->id)
 		+ sizeof(player->nickname) + sizeof(player->sessionKey))
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_LOGIN_BAD_LENGTH);
 		return;
 	}
 
@@ -222,7 +222,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	// 다른 세션 같은 계정 로그인 -> 기존 계정 끊음
 	auto iter = _accountMap.find(accountNo);
 	if (iter != _accountMap.end())
-		DisconnectPlayer(iter->second);
+		DisconnectPlayer(iter->second, DisconnectType::DISCONN_LOGIN_DUPLICATE);
 	_accountMap[accountNo] = player;
 }
 
@@ -232,11 +232,16 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 	WORD sectorX, sectorY;
 
 	// 로그인 후 이동 가능
-	// 이상한 패킷
-	if (player->isLogin == FALSE
-		|| packet->GetDataSize() != sizeof(accountNo) + sizeof(sectorX) + sizeof(sectorY))
+	if (player->isLogin == FALSE)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_NOT_LOGIN);
+		return;
+	}
+
+	// 이상한 패킷
+	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(sectorX) + sizeof(sectorY))
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_BAD_LENGTH);
 		return;
 	}
 
@@ -245,16 +250,23 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 	// 패킷의 accountNo와 서버가 관리중인 accountNo가 다름
 	if (accountNo != player->accountNo)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_ACCOUNT_MISMATCH);
 		return;
 	}
 
 	// 섹터 범위 이상
 	if (sectorX >= SECTOR_MAX_X || sectorY >= SECTOR_MAX_Y)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_OUT_OF_RANGE);
 		return;
 	}
+
+	// 같은 섹터 이동 (허용)
+	/*if (sectorX == player->sectorX && sectorY == player->sectorY)
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_SAME_SECTOR);
+		return;
+	}*/
 
 	// 이동 처리
 	if (player->sectorX != INVALID_SECTOR)
@@ -286,13 +298,23 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 	WCHAR message[512];
 
 	// 로그인 후 채팅 가능
-	// 첫 이동 패킷 이후 채팅 가능
-	// 이상한 패킷
-	if (player->isLogin == FALSE
-		|| player->sectorX == INVALID_SECTOR
-		|| packet->GetDataSize() < sizeof(accountNo) + sizeof(msgLen))
+	if (player->isLogin == FALSE)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_NOT_LOGIN);
+		return;
+	}
+
+	// 첫 이동 패킷 이후 채팅 가능
+	if (player->sectorX == INVALID_SECTOR)
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_NO_SECTOR);
+		return;
+	}
+	
+	// 이상한 패킷
+	if (packet->GetDataSize() < sizeof(accountNo) + sizeof(msgLen))
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_BAD_LENGTH);
 		return;
 	}
 
@@ -301,14 +323,14 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 	// 패킷의 accountNo와 서버가 관리중인 accountNo가 다름
 	if (accountNo != player->accountNo)
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_ACCOUNT_MISMATCH);
 		return;
 	}
 
 	// 메시지 길이 부적절
 	if (msgLen > sizeof(message) || msgLen != packet->GetDataSize())
 	{
-		DisconnectPlayer(player);
+		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_BAD_MSG_LENGTH);
 		return;
 	}
 	packet->GetData((char*)message, msgLen);
@@ -402,10 +424,11 @@ Player* ChatServer::FindPlayer(DWORD64 sessionID)
 	return iter->second;
 }
 
-void ChatServer::DisconnectPlayer(Player* player)
+void ChatServer::DisconnectPlayer(Player* player, DisconnectType type)
 {
 	if (player->isDisconnecting)
 		return;
 	player->isDisconnecting = TRUE;
-	Disconnect(player->sessionId);
+	if (Disconnect(player->sessionId))
+		_disconnectCount[type]++;
 }

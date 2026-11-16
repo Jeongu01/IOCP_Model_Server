@@ -29,10 +29,18 @@ public:
 	 */
 	int GetSessionCount();
 
+	enum NetDisconnectType
+	{
+		NET_DISCONN_BAD_CODE,		// 패킷 코드 불일치
+		NET_DISCONN_BAD_LENGTH,		// 수신 길이 초과
+		NET_DISCONN_BAD_CHECKSUM,	// 체크섬 불일치
+		NET_DISCONN_TYPE_MAX
+	};
+
 	/**
 	 * @brief 세션 연결 끊기
 	 * @param (sessionID)대상 세션ID
-	 * @return (bool)성공 여부
+	 * @return (bool)끊기 시작했으면 true 이미 끊는 중이거나 없는 세션이면 false
 	 */
 	bool Disconnect(DWORD64 sessionID);
 
@@ -59,6 +67,10 @@ public:
 	LONG64 GetSendMessageTotal() const { return m_sendMessageTotal; }	//
 	LONG64 GetWSARecvTotal() const { return m_WSARecvTotal; }			// WSARecv 호출 횟수
 	LONG64 GetWSASendTotal() const { return m_WSASendTotal; }			// WSASend 호출 횟수
+	LONG64 GetNetDisconnectCount(NetDisconnectType type) const 			// Disconnect 종류별 호출 횟수
+	{ 
+		return m_netDisconnCount[type]; 
+	}
 
 private:
 	// 스레드 진입점
@@ -72,7 +84,7 @@ private:
 	Session* AcquireSession(DWORD64 sessionID);
 	void ReturnSession(Session* session);
 	void ReleaseSession(Session* session);
-	void DisconnectSession(Session* session);
+	bool DisconnectSession(Session* session);
 
 	void RecvProc(Session* session, DWORD cbTransferred);
 	void SendProc(Session* session, DWORD cbTransferred);
@@ -102,4 +114,5 @@ private:
 	alignas(64) volatile LONG64 m_sendMessageTotal;
 	alignas(64) volatile LONG64 m_WSARecvTotal;
 	alignas(64) volatile LONG64 m_WSASendTotal;
+	alignas(64) volatile LONG64 m_netDisconnCount[NetDisconnectType::NET_DISCONN_TYPE_MAX] = {};
 };
