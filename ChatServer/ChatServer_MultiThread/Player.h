@@ -8,6 +8,13 @@
 
 struct Player
 {
+	enum LoginState : LONG
+	{
+		LOGIN_NONE,
+		LOGIN_PENDING,
+		LOGIN_DONE
+	};
+
 	DWORD64 sessionId;
 	INT64 accountNo;
 	WCHAR id[ID_MAX_SIZE];
@@ -19,7 +26,7 @@ struct Player
 	DWORD sectorIndex;
 	
 	ULONGLONG lastRecvTime;
-	LONG isLogin;
+	LONG loginState;
 	BOOL isDisconnecting;
 
 	void Init(DWORD64 sessionId, ULONGLONG now)
@@ -32,7 +39,7 @@ struct Player
 		sectorY = INVALID_SECTOR;
 		sectorIndex = 0;
 		lastRecvTime = now;
-		isLogin = FALSE;
+		loginState = LOGIN_NONE;
 		isDisconnecting = FALSE;
 	}
 };

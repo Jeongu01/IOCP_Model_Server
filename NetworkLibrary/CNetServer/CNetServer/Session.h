@@ -23,6 +23,8 @@ struct MyOverlapped
 	}
 };
 
+#define INVALID_SESSION	0
+
 struct Session
 {
 	enum
@@ -52,7 +54,7 @@ struct Session
 
 	Session() :
 		sock(INVALID_SOCKET),
-		sessionID(0),
+		sessionID(INVALID_SESSION),
 		recvQ(RECV_BUFFER_SIZE + 1),
 		sendingPackets(),
 		sendingCount(0),

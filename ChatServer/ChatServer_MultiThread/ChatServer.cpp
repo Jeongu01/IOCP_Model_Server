@@ -98,22 +98,42 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 		sector._players.pop_back();
 	}
 
-	if (player->isLogin == TRUE)
+	DWORD64 resumeSessionID = INVALID_SESSION;
+	if (player->loginState != Player::LOGIN_NONE)
 	{
 		std::lock_guard<SRWLock> writeLock(_accountMapLock);
 		auto iter = _accountMap.find(player->accountNo);
-		if (iter != _accountMap.end() && iter->second == player)
+		if (iter != _accountMap.end())
 		{
-			_accountMap.erase(iter);
-			InterlockedDecrement(&_playerCount);
+			AccountInfo& info = iter->second;
+			if (sessionID == info.ownerSessionID)
+			{
+				InterlockedDecrement(&_playerCount);
+				if (info.pendingSessionID != INVALID_SESSION)	// 중복 로그인으로 인한 끊김
+				{
+					resumeSessionID = info.pendingSessionID;
+					info.pendingSessionID = INVALID_SESSION;
+					info.ownerSessionID = resumeSessionID;
+					InterlockedIncrement(&_playerCount);
+				}
+				else
+					_accountMap.erase(iter);
+			}
+			else if (sessionID == info.pendingSessionID)
+			{
+				info.pendingSessionID = INVALID_SESSION;
+			}
 		}
 	}
-
+	
 	{
 		std::lock_guard<SRWLock> writeLock(_sessionMapLock);
 		_sessionMap.erase(sessionID);
 	}
 	_playerPool.Free(player);
+	
+	if (resumeSessionID != INVALID_SESSION)
+		ResumeLogin(resumeSessionID);
 
 	InterlockedIncrement64(&_updateCount[UpdateType::UPDATE_RELEASE]);
 }
@@ -182,7 +202,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	BYTE status = 1;
 
 	// 같은 세션 중복 로그인
-	if (player->isLogin == TRUE)
+	if (player->loginState != Player::LOGIN_NONE)
 	{
 		DisconnectPlayer(player, DisconnectType::DISCONN_LOGIN_ALREADY);
 		return;
@@ -198,36 +218,44 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 
 	(*packet) >> accountNo;
 
-	Packet* resPacket = Packet::Alloc();
-	mpResLogin(resPacket, status, accountNo);
-	SendPacket(player->sessionId, resPacket);
-	Packet::Free(resPacket);
-
 	packet->GetData((char*)player->id, sizeof(player->id));
 	packet->GetData((char*)player->nickname, sizeof(player->nickname));
 	packet->GetData((char*)player->sessionKey, sizeof(player->sessionKey));
-
 	player->accountNo = accountNo;
-	player->isLogin = TRUE;
-	InterlockedIncrement(&_playerCount);
 
-	// 다른 세션 같은 계정 로그인 -> 기존 계정 끊음
-	bool hasOld = false;
-	DWORD64 oldSid = 0;
+	// 중복 로그인 체크
+	DWORD64 kickSessionID = INVALID_SESSION;
 	{
 		std::lock_guard<SRWLock> writeLock(_accountMapLock);
 		auto iter = _accountMap.find(accountNo);
-		if (iter != _accountMap.end())
+		if (iter == _accountMap.end())	// 새 접속
 		{
-			hasOld = true;
-			oldSid = iter->second->sessionId;
-			InterlockedExchange(&iter->second->isLogin, FALSE);
-			InterlockedDecrement(&_playerCount);
+			player->loginState = Player::LOGIN_DONE;
+			_accountMap[accountNo] = AccountInfo{ player->sessionId, INVALID_SESSION };
+			InterlockedIncrement(&_playerCount);
 		}
-		_accountMap[accountNo] = player;
+		else	// 중복 로그인
+		{
+			AccountInfo& info = iter->second;
+			kickSessionID = info.pendingSessionID == INVALID_SESSION ? info.ownerSessionID : info.pendingSessionID;
+			player->loginState = Player::LOGIN_PENDING;	// 락을 풀고 변경하면 그 사이에 Release 될 수 있기 때문에 락을 잡고 상태 변경
+			info.pendingSessionID = player->sessionId;
+		}
 	}
-	if (hasOld == true)
-		DisconnectSession(oldSid, DisconnectType::DISCONN_LOGIN_DUPLICATE);
+
+	// 다른 세션 같은 계정 로그인 -> 기존 계정 끊음
+	if (kickSessionID != INVALID_SESSION)
+	{
+		DisconnectSession(kickSessionID, DisconnectType::DISCONN_LOGIN_DUPLICATE);
+	}
+	else
+	{
+		Packet* resPacket = Packet::Alloc();
+		mpResLogin(resPacket, status, accountNo);
+		SendPacket(player->sessionId, resPacket);
+		Packet::Free(resPacket);
+	}
+
 }
 
 void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
@@ -236,7 +264,7 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 	WORD sectorX, sectorY;
 
 	// 로그인 후 이동 가능
-	if (player->isLogin == FALSE)
+	if (player->loginState != Player::LOGIN_DONE)
 	{
 		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_NOT_LOGIN);
 		return;
@@ -321,7 +349,7 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 	WCHAR message[512];
 
 	// 로그인 후 채팅 가능
-	if (player->isLogin == FALSE)
+	if (player->loginState != Player::LOGIN_DONE)
 	{
 		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_NOT_LOGIN);
 		return;
@@ -388,8 +416,6 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 			{
 				for (Player* target : _sectors[y][x]._players)
 				{
-					if (target->isLogin == FALSE)
-						continue;
 					sendSids.push_back(target->sessionId);
 				}
 			}
@@ -426,9 +452,41 @@ void ChatServer::mpResMessage(Packet* packet, INT64 accountNo, const WCHAR* id, 
 	packet->PutData((char*)message, msgLen);
 }
 
+void ChatServer::ResumeLogin(DWORD64 sessionID)
+{
+	INT64 accountNo = 0;
+	BYTE status = 1;
+
+	Player* player = nullptr;
+	{
+		std::shared_lock<SRWLock> readLock(_sessionMapLock);
+		player = FindPlayerNoLock(sessionID);
+		if (player != nullptr)
+		{
+			player->loginState = Player::LOGIN_DONE;
+			accountNo = player->accountNo;
+		}
+		else
+			return;
+	}
+
+	Packet* resPacket = Packet::Alloc();
+	mpResLogin(resPacket, status, accountNo);
+	SendPacket(sessionID, resPacket);
+	Packet::Free(resPacket);
+}
+
 Player* ChatServer::FindPlayer(DWORD64 sessionID)
 {
 	std::shared_lock<SRWLock> readLock(_sessionMapLock);
+	auto iter = _sessionMap.find(sessionID);
+	if (iter == _sessionMap.end())
+		return nullptr;
+	return iter->second;
+}
+
+Player* ChatServer::FindPlayerNoLock(DWORD64 sessionID)
+{
 	auto iter = _sessionMap.find(sessionID);
 	if (iter == _sessionMap.end())
 		return nullptr;

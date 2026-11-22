@@ -88,6 +88,13 @@ private:
 		SRWLock _lock;
 	};
 
+	struct AccountInfo
+	{
+		DWORD64 ownerSessionID = INVALID_SESSION;
+		DWORD64 pendingSessionID = INVALID_SESSION;
+	};
+
+private:
 	static unsigned int WINAPI TimerThread(LPVOID arg);
 	void TimerThreadMain();
 
@@ -114,13 +121,15 @@ private:
 	void mpResSectorMove(Packet* packet, INT64 accountNo, WORD sectorX, WORD sectorY);
 	void mpResMessage(Packet* packet, INT64 accountNo, const WCHAR* id, const WCHAR* nickname, WORD msgLen, const WCHAR* message);
 
+	void ResumeLogin(DWORD64 sessionID);
 	Player* FindPlayer(DWORD64 sessionID);
+	Player* FindPlayerNoLock(DWORD64 sessionID);
 	void DisconnectPlayer(Player* player, DisconnectType type);
 	void DisconnectSession(DWORD64 sessionID, DisconnectType type);
 
 private:
 	std::unordered_map<DWORD64, Player*> _sessionMap;
-	std::unordered_map<INT64, Player*> _accountMap;
+	std::unordered_map<INT64, AccountInfo> _accountMap;
 	Sector _sectors[SECTOR_MAX_Y][SECTOR_MAX_X];
 	SRWLock _sessionMapLock;
 	SRWLock _accountMapLock;
