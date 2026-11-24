@@ -531,7 +531,8 @@ void CNetServer::SendPost(Session* session)
 		if (errCode != WSA_IO_PENDING)
 		{
 			if (session->isDisconnecting == FALSE
-				&& errCode != WSAECONNRESET)
+				&& errCode != WSAECONNRESET 
+				&& errCode != WSAECONNABORTED)
 			{
 				__debugbreak();
 			}
