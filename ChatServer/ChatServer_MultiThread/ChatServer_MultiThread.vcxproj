@@ -94,12 +94,17 @@
       <Optimization>Disabled</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
       <AdditionalIncludeDirectories>C:\Users\USER\문서\GitHub\IOCP_Model_Server\NetworkLibrary\CNetServer\CNetServer;C:\Users\USER\문서\GitHub\IOCP_Model_Server\MyLibrary;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /D "$(ProjectDir)..\External\hiredis\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\External\redis-plus-plus\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\External\mysql\bin\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -107,12 +112,18 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>C:\Users\USER\문서\GitHub\IOCP_Model_Server\NetworkLibrary\CNetServer\CNetServer;C:\Users\USER\문서\GitHub\IOCP_Model_Server\MyLibrary;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\NetworkLibrary\CNetServer\CNetServer;$(ProjectDir)..\..\MyLibrary</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\ThirdParty\mysql\lib</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\hiredis\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\redis-plus-plus\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -124,16 +135,24 @@
       <ConformanceMode>true</ConformanceMode>
       <Optimization>Disabled</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
-      <AdditionalIncludeDirectories>C:\Users\USER\문서\GitHub\IOCP_Model_Server\NetworkLibrary\CNetServer\CNetServer;C:\Users\USER\문서\GitHub\IOCP_Model_Server\MyLibrary;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\NetworkLibrary\CNetServer\CNetServer;$(ProjectDir)..\..\MyLibrary</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\ThirdParty\mysql\lib</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\hiredis\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\redis-plus-plus\bin\$(Configuration)\*.dll" "$(TargetDir)"
+xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\MyLibrary\CrashDump.cpp" />
+    <ClCompile Include="..\..\MyLibrary\DBConnection.cpp" />
+    <ClCompile Include="..\..\MyLibrary\DBExecutor.cpp" />
     <ClCompile Include="..\..\MyLibrary\PacketBuffer.cpp" />
     <ClCompile Include="..\..\MyLibrary\Profiler.cpp" />
     <ClCompile Include="..\..\MyLibrary\RingBuffer.cpp" />
@@ -143,6 +162,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\MyLibrary\CrashDump.h" />
+    <ClInclude Include="..\..\MyLibrary\DBConnection.h" />
+    <ClInclude Include="..\..\MyLibrary\DBExecutor.h" />
+    <ClInclude Include="..\..\MyLibrary\IDBJob.h" />
     <ClInclude Include="..\..\MyLibrary\LockFreeMemoryPool.h" />
     <ClInclude Include="..\..\MyLibrary\LockFreeMemoryPoolTLS.h" />
     <ClInclude Include="..\..\MyLibrary\LockFreeQueue.h" />
@@ -154,6 +176,7 @@
     <ClInclude Include="..\..\NetworkLibrary\CNetServer\CNetServer\Session.h" />
     <ClInclude Include="ChatServer.h" />
     <ClInclude Include="CommonProtocol.h" />
+    <ClInclude Include="DBJob.h" />
     <ClInclude Include="Player.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
