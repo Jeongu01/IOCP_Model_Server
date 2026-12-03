@@ -7,8 +7,7 @@
 #include "LockFreeMemoryPoolTLS.h"
 #include <Windows.h>
 #include <unordered_map>
-#include <mutex>
-#include <shared_mutex>
+#include "SRWLock.h"
 
 #define LOGIN_TIMEOUT			40000	// 타임아웃 시간 40초
 #define TIMEOUT_CHECK_INTERVAL	20000	// 타임아웃 검사 주기 20초
@@ -16,22 +15,6 @@
 
 using AccountDB = DBClient<DBType::Account>;
 using AuthRedis = RedisClient<RedisType::Auth>;
-
-class SRWLock
-{
-public:
-	SRWLock() { InitializeSRWLock(&_lock); }
-	SRWLock(const SRWLock&) = delete;
-	SRWLock& operator=(const SRWLock&) = delete;
-
-	void lock() { AcquireSRWLockExclusive(&_lock); }
-	void unlock() { ReleaseSRWLockExclusive(&_lock); }
-	bool try_lock() { return TryAcquireSRWLockExclusive(&_lock) != 0; }
-	void lock_shared() { AcquireSRWLockShared(&_lock); }
-	void unlock_shared() { ReleaseSRWLockShared(&_lock); }
-private:
-	SRWLOCK _lock;
-};
 
 struct ServerInfo
 {

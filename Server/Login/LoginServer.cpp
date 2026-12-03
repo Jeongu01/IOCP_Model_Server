@@ -47,7 +47,7 @@ void LoginServer::Stop()
 
 	CNetServer::Stop();
 
-	std::lock_guard<SRWLock> writeLock(_sessionMapLock);
+	WriteSRWLock writeLock(_sessionMapLock);
 	for (auto& session : _sessionMap)
 		_sessionPool.Free(session.second);
 }
@@ -63,7 +63,7 @@ void LoginServer::OnAccept(DWORD64 sessionID)
 	LoginSession* session = _sessionPool.Alloc();
 	session->Init(sessionID, GetTickCount64());
 
-	std::lock_guard<SRWLock> writeLock(_sessionMapLock);
+	WriteSRWLock writeLock(_sessionMapLock);
 	_sessionMap[sessionID] = session;
 
 	InterlockedIncrement(&_loginWaitCount);
@@ -73,7 +73,7 @@ void LoginServer::OnRelease(DWORD64 sessionID)
 {
 	LoginSession* session = nullptr;
 	{
-		std::lock_guard<SRWLock> writeLock(_sessionMapLock);
+		WriteSRWLock writeLock(_sessionMapLock);
 		auto iter = _sessionMap.find(sessionID);
 		if (iter == _sessionMap.end())
 			return;
@@ -125,7 +125,7 @@ void LoginServer::ProcessTimeout()
 	ULONGLONG now = GetTickCount64();
 	std::vector<DWORD64> disconnectSessionIds;
 	{
-		std::shared_lock<SRWLock> readLock(_sessionMapLock);
+		ReadSRWLock readLock(_sessionMapLock);
 		for (auto& ref : _sessionMap)
 		{
 			LoginSession* session = ref.second;
@@ -149,7 +149,7 @@ void LoginServer::PacketProcLogin(LoginSession* session, Packet* packet)
 	session->state = LoginSession::STATE_REQUESTED;
 
 	INT64 accountNo;
-	char sessionKey[SESSION_KEY_SIZE];
+	char sessionKey[SESSION_KEY_SIZE];	
 
 	// 이상한 패킷
 	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(sessionKey))
@@ -209,7 +209,7 @@ void LoginServer::mpResLogin(Packet* packet, BYTE status, INT64 accountNo, const
 
 LoginSession* LoginServer::FindSession(DWORD64 sessionID)
 {
-	std::shared_lock<SRWLock> readLock(_sessionMapLock);
+	ReadSRWLock readLock(_sessionMapLock);
 	auto iter = _sessionMap.find(sessionID);
 	if (iter == _sessionMap.end())
 		return nullptr;

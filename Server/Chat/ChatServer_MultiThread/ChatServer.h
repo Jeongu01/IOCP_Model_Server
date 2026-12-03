@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "RedisClient.h"
 #include "CNetServer.h"
 #include "Player.h"
 #include "CommonProtocol.h"
@@ -6,30 +7,13 @@
 #include <vector>
 #include "LockFreeQueue.h"
 #include "LockFreeMemoryPoolTLS.h"
-#include <mutex>
-#include <shared_mutex>
+#include "SRWLock.h"
 
 #define SECTOR_MAX_X		50
 #define SECTOR_MAX_Y		50
 
 #define TIMEOUT_CHECK_INTERVAL	20000	// 타임아웃 검사 주기 (20초)
 #define TIMEOUT_THRESHOLD		40000	// 타임아웃 판정 시간 (40초)
-
-class SRWLock
-{
-public:
-	SRWLock() { InitializeSRWLock(&_lock); }
-	SRWLock(const SRWLock&) = delete;
-	SRWLock& operator=(const SRWLock&) = delete;
-
-	void lock() { AcquireSRWLockExclusive(&_lock); }
-	void unlock() { ReleaseSRWLockExclusive(&_lock); }
-	bool try_lock() { return TryAcquireSRWLockExclusive(&_lock) != 0; }
-	void lock_shared() { AcquireSRWLockShared(&_lock); }
-	void unlock_shared() { ReleaseSRWLockShared(&_lock); }
-private:
-	SRWLOCK _lock;
-};
 
 class ChatServer : public CNetServer
 {

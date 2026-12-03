@@ -1,5 +1,6 @@
 ﻿#include "ChatServer.h"
 #include <process.h>
+#include <shared_mutex>
 
 bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
 {
@@ -75,7 +76,7 @@ void ChatServer::ProcessAccept(DWORD64 sessionID)
 	Player* player = _playerPool.Alloc();
 	player->Init(sessionID, GetTickCount64());
 	{
-		std::lock_guard<SRWLock> writeLock(_sessionMapLock);
+		WriteSRWLock writeLock(_sessionMapLock);
 		_sessionMap[sessionID] = player;
 	}
 
@@ -91,7 +92,7 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 	if (player->sectorX != INVALID_SECTOR)
 	{
 		auto& sector = _sectors[player->sectorY][player->sectorX];
-		std::lock_guard<SRWLock> writeLock(sector._lock);
+		WriteSRWLock writeLock(sector._lock);
 		Player* last = sector._players.back();
 		sector._players[player->sectorIndex] = last;
 		last->sectorIndex = player->sectorIndex;
@@ -101,7 +102,7 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 	DWORD64 resumeSessionID = INVALID_SESSION;
 	if (player->loginState != Player::LOGIN_NONE)
 	{
-		std::lock_guard<SRWLock> writeLock(_accountMapLock);
+		WriteSRWLock writeLock(_accountMapLock);
 		auto iter = _accountMap.find(player->accountNo);
 		if (iter != _accountMap.end())
 		{
@@ -127,7 +128,7 @@ void ChatServer::ProcessRelease(DWORD64 sessionID)
 	}
 	
 	{
-		std::lock_guard<SRWLock> writeLock(_sessionMapLock);
+		WriteSRWLock writeLock(_sessionMapLock);
 		_sessionMap.erase(sessionID);
 	}
 	_playerPool.Free(player);
@@ -143,7 +144,7 @@ void ChatServer::ProcessTimeout()
 	ULONGLONG now = GetTickCount64();
 	std::vector<DWORD64> disconnectSessionIds;
 	{
-		std::shared_lock<SRWLock> readLock(_sessionMapLock);
+		ReadSRWLock readLock(_sessionMapLock);
 		for (auto& ref : _sessionMap)
 		{
 			Player* player = ref.second;
@@ -226,7 +227,7 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	// 중복 로그인 체크
 	DWORD64 kickSessionID = INVALID_SESSION;
 	{
-		std::lock_guard<SRWLock> writeLock(_accountMapLock);
+		WriteSRWLock writeLock(_accountMapLock);
 		auto iter = _accountMap.find(accountNo);
 		if (iter == _accountMap.end())	// 새 접속
 		{
@@ -307,7 +308,7 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 	else if (player->sectorX == INVALID_SECTOR)	// 첫 이동
 	{
 		Sector& toSector = _sectors[sectorY][sectorX];
-		std::lock_guard<SRWLock> writeLock(toSector._lock);
+		WriteSRWLock writeLock(toSector._lock);
 		player->sectorIndex = (DWORD)toSector._players.size();
 		toSector._players.push_back(player);
 	}
@@ -321,8 +322,8 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 		SRWLock& firstLock = isFromSectorFirst ? fromSector._lock : toSector._lock;
 		SRWLock& secondLock = isFromSectorFirst ? toSector._lock : fromSector._lock;
 
-		std::lock_guard<SRWLock> lock1(firstLock);
-		std::lock_guard<SRWLock> lock2(secondLock);
+		WriteSRWLock lock1(firstLock);
+		WriteSRWLock lock2(secondLock);
 
 		Player* last = fromSector._players.back();
 		fromSector._players[player->sectorIndex] = last;
@@ -459,7 +460,7 @@ void ChatServer::ResumeLogin(DWORD64 sessionID)
 
 	Player* player = nullptr;
 	{
-		std::shared_lock<SRWLock> readLock(_sessionMapLock);
+		ReadSRWLock readLock(_sessionMapLock);
 		player = FindPlayerNoLock(sessionID);
 		if (player != nullptr)
 		{
@@ -478,7 +479,7 @@ void ChatServer::ResumeLogin(DWORD64 sessionID)
 
 Player* ChatServer::FindPlayer(DWORD64 sessionID)
 {
-	std::shared_lock<SRWLock> readLock(_sessionMapLock);
+	ReadSRWLock readLock(_sessionMapLock);
 	auto iter = _sessionMap.find(sessionID);
 	if (iter == _sessionMap.end())
 		return nullptr;
