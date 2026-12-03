@@ -36,6 +36,12 @@
     <ClCompile Include="..\..\MyLibrary\CrashDump.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\MyLibrary\DBConnection.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\MyLibrary\DBExecutor.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ChatServer.h">
@@ -75,6 +81,18 @@
       <Filter>소스 파일</Filter>
     </ClInclude>
     <ClInclude Include="..\..\MyLibrary\RingBuffer.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="DBJob.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\MyLibrary\DBConnection.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\MyLibrary\DBExecutor.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\MyLibrary\IDBJob.h">
       <Filter>소스 파일</Filter>
     </ClInclude>
   </ItemGroup>
