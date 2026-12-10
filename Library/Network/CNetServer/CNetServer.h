@@ -62,14 +62,14 @@ public:
 	 * @param 없음
 	 * @return (LONG64)누적 횟수
 	 */
-	LONG64 GetAcceptTotal() const { return m_acceptTotal; }				// accpet 성공 횟수 
-	LONG64 GetRecvMessageTotal() const { return m_recvMessageTotal; }	// 
-	LONG64 GetSendMessageTotal() const { return m_sendMessageTotal; }	//
-	LONG64 GetWSARecvTotal() const { return m_WSARecvTotal; }			// WSARecv 호출 횟수
-	LONG64 GetWSASendTotal() const { return m_WSASendTotal; }			// WSASend 호출 횟수
+	LONG64 GetAcceptTotal() const { return _acceptTotal; }				// accpet 성공 횟수 
+	LONG64 GetRecvMessageTotal() const { return _recvMessageTotal; }	// 
+	LONG64 GetSendMessageTotal() const { return _sendMessageTotal; }	//
+	LONG64 GetWSARecvTotal() const { return _WSARecvTotal; }			// WSARecv 호출 횟수
+	LONG64 GetWSASendTotal() const { return _WSASendTotal; }			// WSASend 호출 횟수
 	LONG64 GetNetDisconnectCount(NetDisconnectType type) const 			// Disconnect 종류별 호출 횟수
 	{ 
-		return m_netDisconnCount[type]; 
+		return _netDisconnCount[type]; 
 	}
 
 private:
@@ -93,26 +93,26 @@ private:
 	void SendPost(Session* session);
 
 private:
-	HANDLE m_hcp;
-	SOCKET m_listenSock;
-	bool m_isRunning;
-	std::vector<HANDLE> m_threads;
+	HANDLE _hcp;
+	SOCKET _listenSock;
+	bool _isRunning;
+	std::vector<HANDLE> _threads;
 
-	Session* m_sessions;
-	LockFreeStack<DWORD> m_indexStack;
-	volatile LONG m_sessionCount;
+	Session* _sessions;
+	LockFreeStack<DWORD> _indexStack;
+	volatile LONG _sessionCount;
+	DWORD64 _sessionIDGenerator;
 
-	DWORD64 m_sessionIDGenerator;
 
 	// 설정 옵션 보관
-	DWORD m_maxSessionCount;
-	BOOL m_nagle;
+	DWORD _maxSessionCount;
+	BOOL _nagle;
 
 	// 모니터링
-	alignas(64) volatile LONG64 m_acceptTotal;
-	alignas(64) volatile LONG64 m_recvMessageTotal;
-	alignas(64) volatile LONG64 m_sendMessageTotal;
-	alignas(64) volatile LONG64 m_WSARecvTotal;
-	alignas(64) volatile LONG64 m_WSASendTotal;
-	alignas(64) volatile LONG64 m_netDisconnCount[NetDisconnectType::NET_DISCONN_TYPE_MAX] = {};
+	alignas(64) volatile LONG64 _acceptTotal;
+	alignas(64) volatile LONG64 _recvMessageTotal;
+	alignas(64) volatile LONG64 _sendMessageTotal;
+	alignas(64) volatile LONG64 _WSARecvTotal;
+	alignas(64) volatile LONG64 _WSASendTotal;
+	alignas(64) volatile LONG64 _netDisconnCount[NetDisconnectType::NET_DISCONN_TYPE_MAX] = {};
 };

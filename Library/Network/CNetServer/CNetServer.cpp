@@ -5,16 +5,16 @@
 static MyOverlapped s_sendRequestedOverlapped(CompletionType::SEND_REQ);
 
 CNetServer::CNetServer() :
-	m_hcp(NULL), m_listenSock(INVALID_SOCKET), m_isRunning(false), m_sessions(nullptr),
-	m_sessionCount(0), m_sessionIDGenerator(0), m_maxSessionCount(0), m_nagle(TRUE),
-	m_acceptTotal(0), m_recvMessageTotal(0), m_sendMessageTotal(0),
-	m_WSARecvTotal(0), m_WSASendTotal(0)
+	_hcp(NULL), _listenSock(INVALID_SOCKET), _isRunning(false), _sessions(nullptr),
+	_sessionCount(0), _sessionIDGenerator(0), _maxSessionCount(0), _nagle(TRUE),
+	_acceptTotal(0), _recvMessageTotal(0), _sendMessageTotal(0),
+	_WSARecvTotal(0), _WSASendTotal(0)
 {
 }
 
 CNetServer::~CNetServer()
 {
-	if (m_isRunning)
+	if (_isRunning)
 		Stop();
 }
 
@@ -27,16 +27,16 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
 		return false;
 
-	m_maxSessionCount = maxSessionCount;
-	m_nagle = nagle;
+	_maxSessionCount = maxSessionCount;
+	_nagle = nagle;
 
 	// IOCP 생성
-	m_hcp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, activeCount);
-	if (m_hcp == NULL) return false;
+	_hcp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, activeCount);
+	if (_hcp == NULL) return false;
 
 	// 리슨 소켓 생성
-	m_listenSock = socket(AF_INET, SOCK_STREAM, 0);
-	if (m_listenSock == INVALID_SOCKET) return false;
+	_listenSock = socket(AF_INET, SOCK_STREAM, 0);
+	if (_listenSock == INVALID_SOCKET) return false;
 
 	SOCKADDR_IN serveraddr;
 	ZeroMemory(&serveraddr, sizeof(serveraddr));
@@ -45,31 +45,31 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 	serveraddr.sin_port = htons(port);
 
 	// bind
-	if (bind(m_listenSock, (SOCKADDR*)&serveraddr, sizeof(serveraddr)) == SOCKET_ERROR)
+	if (bind(_listenSock, (SOCKADDR*)&serveraddr, sizeof(serveraddr)) == SOCKET_ERROR)
 		return false;
 
 	// listen
-	if (listen(m_listenSock, SOMAXCONN) == SOCKET_ERROR)
+	if (listen(_listenSock, SOMAXCONN) == SOCKET_ERROR)
 		return false;
 
 	// Session 배열 세팅
-	m_sessions = new Session[m_maxSessionCount];
-	for (int i = (int)m_maxSessionCount - 1; i >= 0; i--)
-		m_indexStack.Push((DWORD)i);
+	_sessions = new Session[_maxSessionCount];
+	for (int i = (int)_maxSessionCount - 1; i >= 0; i--)
+		_indexStack.Push((DWORD)i);
 
-	m_isRunning = true;
+	_isRunning = true;
 
 	// Accept 스레드 생성
 	HANDLE hAcceptThread = (HANDLE)_beginthreadex(NULL, 0, AcceptThread, this, 0, NULL);
 	if (hAcceptThread == NULL) return false;
-	m_threads.push_back(hAcceptThread);
+	_threads.push_back(hAcceptThread);
 
 	// 워커 스레드 생성
 	for (unsigned int i = 0; i < workerCount; i++)
 	{
 		HANDLE hWorkerThread = (HANDLE)_beginthreadex(NULL, 0, WorkerThread, this, 0, NULL);
 		if (hWorkerThread == NULL) return false;
-		m_threads.push_back(hWorkerThread);
+		_threads.push_back(hWorkerThread);
 	}
 
 	return true;
@@ -77,34 +77,34 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 
 void CNetServer::Stop()
 {
-	m_isRunning = false;
+	_isRunning = false;
 
 	// 리슨 소켓 닫기
-	if (m_listenSock != INVALID_SOCKET)
+	if (_listenSock != INVALID_SOCKET)
 	{
-		closesocket(m_listenSock);
-		m_listenSock = INVALID_SOCKET;
+		closesocket(_listenSock);
+		_listenSock = INVALID_SOCKET;
 	}
 
 	// 워커 스레드 종료
-	for (int i = 0; i < m_threads.size(); i++)
+	for (int i = 0; i < _threads.size(); i++)
 	{
-		PostQueuedCompletionStatus(m_hcp, 0, 0, 0);
+		PostQueuedCompletionStatus(_hcp, 0, 0, 0);
 	}
 
-	WaitForMultipleObjects((DWORD)m_threads.size(), m_threads.data(), TRUE, INFINITE);
-	for (HANDLE hThread : m_threads)
+	WaitForMultipleObjects((DWORD)_threads.size(), _threads.data(), TRUE, INFINITE);
+	for (HANDLE hThread : _threads)
 	{
 		CloseHandle(hThread);
 	}
-	m_threads.clear();
+	_threads.clear();
 
 	// 남은 세션 정리
-	if (m_sessions != nullptr)
+	if (_sessions != nullptr)
 	{
-		for (DWORD i = 0; i < m_maxSessionCount; i++)
+		for (DWORD i = 0; i < _maxSessionCount; i++)
 		{
-			Session* session = &m_sessions[i];
+			Session* session = &_sessions[i];
 			if (session->ioCount & Session::RELEASE_FLAG)
 				continue;
 
@@ -118,14 +118,14 @@ void CNetServer::Stop()
 				Packet::Free(packet);
 		}
 
-		delete[] m_sessions;
-		m_sessions = nullptr;
+		delete[] _sessions;
+		_sessions = nullptr;
 	}
 
-	if (m_hcp != NULL)
+	if (_hcp != NULL)
 	{
-		CloseHandle(m_hcp);
-		m_hcp = NULL;
+		CloseHandle(_hcp);
+		_hcp = NULL;
 	}
 
 	WSACleanup();
@@ -133,7 +133,7 @@ void CNetServer::Stop()
 
 int CNetServer::GetSessionCount()
 {
-	return m_sessionCount;
+	return _sessionCount;
 }
 
 bool CNetServer::Disconnect(DWORD64 sessionID)
@@ -160,7 +160,7 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 
 	if (InterlockedExchange(&session->isSending, TRUE) == FALSE)
 	{
-		if (FALSE == PostQueuedCompletionStatus(m_hcp, 0, (ULONG_PTR)session, (LPOVERLAPPED)&s_sendRequestedOverlapped))
+		if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)session, (LPOVERLAPPED)&s_sendRequestedOverlapped))
 		{
 			DWORD errCode = GetLastError();
 			__debugbreak();
@@ -185,15 +185,15 @@ void CNetServer::AcceptThreadMain()
 	SOCKADDR_IN clientaddr;
 	int addrlen;
 
-	while (m_isRunning)
+	while (_isRunning)
 	{
 		addrlen = sizeof(clientaddr);
-		client_sock = accept(m_listenSock, (SOCKADDR*)&clientaddr, &addrlen);
+		client_sock = accept(_listenSock, (SOCKADDR*)&clientaddr, &addrlen);
 		if (client_sock == INVALID_SOCKET)
 		{
 			break;
 		}
-		m_acceptTotal++;
+		_acceptTotal++;
 
 		// IP 및 포트 획득
 		char* ipStr = inet_ntoa(clientaddr.sin_addr);
@@ -201,7 +201,7 @@ void CNetServer::AcceptThreadMain()
 
 		// 빈 세션 index 획득. 없으면 최대 접속자 수 초과
 		DWORD index;
-		if (m_indexStack.Pop(&index) == false)
+		if (_indexStack.Pop(&index) == false)
 		{
 			closesocket(client_sock);
 			continue;
@@ -210,7 +210,7 @@ void CNetServer::AcceptThreadMain()
 		// IP 필터링
 		if (OnConnectionRequest(ipStr, port) == false)
 		{
-			m_indexStack.Push(index);
+			_indexStack.Push(index);
 			closesocket(client_sock);
 			continue;
 		}
@@ -226,21 +226,21 @@ void CNetServer::AcceptThreadMain()
 		//setsockopt(client_sock, SOL_SOCKET, SO_SNDBUF, (const char*)&sendBufSize, sizeof(sendBufSize));
 
 		// Nagle 설정
-		if (m_nagle == FALSE)
+		if (_nagle == FALSE)
 		{
 			int optval = 1;
 			setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&optval, sizeof(optval));
 		}
 
-		Session* session = &m_sessions[index];
-		DWORD64 sessionID = (++m_sessionIDGenerator << Session::INDEX_BITS) | index;
+		Session* session = &_sessions[index];
+		DWORD64 sessionID = (++_sessionIDGenerator << Session::INDEX_BITS) | index;
 		session->Init(client_sock, sessionID, ipStr, port);
 
 		InterlockedIncrement(&session->ioCount);	// Accept 몫 참조 카운트
 		InterlockedAnd(&session->ioCount, ~Session::RELEASE_FLAG);
-		InterlockedIncrement(&m_sessionCount);
+		InterlockedIncrement(&_sessionCount);
 
-		CreateIoCompletionPort((HANDLE)client_sock, m_hcp, sessionID, 0);
+		CreateIoCompletionPort((HANDLE)client_sock, _hcp, sessionID, 0);
 
 		OnAccept(sessionID);
 
@@ -267,7 +267,7 @@ void CNetServer::WorkerThreadMain()
 		DWORD cbTransferred = -1;
 		DWORD64 CompletionKey = -1;
 		MyOverlapped* overlapped;
-		retval = GetQueuedCompletionStatus(m_hcp, &cbTransferred, (PULONG_PTR)&CompletionKey, (LPOVERLAPPED*)&overlapped, INFINITE);
+		retval = GetQueuedCompletionStatus(_hcp, &cbTransferred, (PULONG_PTR)&CompletionKey, (LPOVERLAPPED*)&overlapped, INFINITE);
 
 		// 종료 처리
 		if (cbTransferred == 0 && CompletionKey == 0 && overlapped == 0)
@@ -314,10 +314,10 @@ void CNetServer::WorkerThreadMain()
 Session* CNetServer::AcquireSession(DWORD64 sessionID)
 {
 	DWORD index = (DWORD)(sessionID & Session::INDEX_MASK);
-	if (index >= m_maxSessionCount)
+	if (index >= _maxSessionCount)
 		return nullptr;
 
-	Session* session = &m_sessions[index];
+	Session* session = &_sessions[index];
 
 	LONG ioCount = InterlockedIncrement(&session->ioCount);
 
@@ -351,11 +351,11 @@ void CNetServer::ReleaseSession(Session* session)
 	while (session->sendQ.Dequeue(packet))
 		Packet::Free(packet);
 
-	InterlockedDecrement(&m_sessionCount);
+	InterlockedDecrement(&_sessionCount);
 
 	OnRelease(session->sessionID);
 
-	m_indexStack.Push((DWORD)(session - m_sessions));
+	_indexStack.Push((DWORD)(session - _sessions));
 }
 
 bool CNetServer::DisconnectSession(Session* session)
@@ -385,9 +385,9 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		// 패킷 코드 불일치
 		if (header._byteCode != Packet::PACKET_CODE)
 		{
-			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			InterlockedAdd64(&_recvMessageTotal, recvCount);
 			if (DisconnectSession(session))
-				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
+				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
 			ReturnSession(session);
 			return;
 		}
@@ -395,9 +395,9 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		// 수신 길이 초과
 		if (header._len > Packet::eBUFFER_DEFAULT)
 		{
-			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			InterlockedAdd64(&_recvMessageTotal, recvCount);
 			if (DisconnectSession(session))
-				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
+				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
 			ReturnSession(session);
 			return;
 		}
@@ -413,9 +413,9 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		// checksum 불일치
 		if (recvPacket->Decode() == false)
 		{
-			InterlockedAdd64(&m_recvMessageTotal, recvCount);
+			InterlockedAdd64(&_recvMessageTotal, recvCount);
 			if (DisconnectSession(session))
-				InterlockedIncrement64(&m_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
+				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
 			ReturnSession(session);
 			Packet::Free(recvPacket);
 			return;
@@ -426,7 +426,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		recvCount++;
 	}
 
-	InterlockedAdd64(&m_recvMessageTotal, recvCount);
+	InterlockedAdd64(&_recvMessageTotal, recvCount);
 	RecvPost(session);
 
 	ReturnSession(session);
@@ -434,7 +434,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 
 void CNetServer::SendProc(Session* session, DWORD cbTransferred)
 {
-	InterlockedAdd64(&m_sendMessageTotal, session->sendingCount);
+	InterlockedAdd64(&_sendMessageTotal, session->sendingCount);
 
 	for (int i = 0; i < session->sendingCount; i++)
 		Packet::Free(session->sendingPackets[i]);
@@ -470,7 +470,7 @@ void CNetServer::RecvPost(Session* session)
 
 	ZeroMemory(&session->recvOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSARecv(session->sock, wsabuf, bufCount, NULL, &flags, (OVERLAPPED*)&session->recvOverlapped, NULL);
-	InterlockedIncrement64(&m_WSARecvTotal);
+	InterlockedIncrement64(&_WSARecvTotal);
 	if (retval == SOCKET_ERROR)
 	{
 		int errCode = WSAGetLastError();
@@ -524,7 +524,7 @@ void CNetServer::SendPost(Session* session)
 	InterlockedIncrement(&session->ioCount);
 	ZeroMemory(&session->sendOverlapped.overlapped, sizeof(OVERLAPPED));
 	int retval = WSASend(session->sock, wsabuf, count, NULL, 0, (OVERLAPPED*)&session->sendOverlapped, NULL);
-	InterlockedIncrement64(&m_WSASendTotal);
+	InterlockedIncrement64(&_WSASendTotal);
 	if (retval == SOCKET_ERROR)
 	{
 		int errCode = WSAGetLastError();
