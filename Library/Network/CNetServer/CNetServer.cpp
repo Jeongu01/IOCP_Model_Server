@@ -1,21 +1,26 @@
 ﻿#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "CNetServer.h"
-#include "process.h"
+#include <process.h>
+#include "TimeUtils.h"
+
+#pragma comment(lib, "winmm")
 
 static MyOverlapped s_sendRequestedOverlapped(CompletionType::SEND_REQ);
+static MyOverlapped s_groupExecOverlapped(CompletionType::GROUP_EXEC);
 
 CNetServer::CNetServer() :
-	_hcp(NULL), _listenSock(INVALID_SOCKET), _isRunning(false), _sessions(nullptr),
-	_sessionCount(0), _sessionIDGenerator(0), _maxSessionCount(0), _nagle(TRUE),
-	_acceptTotal(0), _recvMessageTotal(0), _sendMessageTotal(0),
-	_WSARecvTotal(0), _WSASendTotal(0)
+	_hcp(NULL), _listenSock(INVALID_SOCKET), _isRunning(false), 
+	_acceptThread(NULL), _frameThread(NULL),
+	_sessions(nullptr), _sessionCount(0), _sessionIDGenerator(0), 
+	_maxSessionCount(0), _nagle(TRUE),_acceptTotal(0), _recvMessageTotal(0), 
+	_sendMessageTotal(0), _WSARecvTotal(0), _WSASendTotal(0)
 {
 }
 
 CNetServer::~CNetServer()
 {
 	if (_isRunning)
-		Stop();
+		__debugbreak();
 }
 
 bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
@@ -60,9 +65,8 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 	_isRunning = true;
 
 	// Accept 스레드 생성
-	HANDLE hAcceptThread = (HANDLE)_beginthreadex(NULL, 0, AcceptThread, this, 0, NULL);
-	if (hAcceptThread == NULL) return false;
-	_threads.push_back(hAcceptThread);
+	_acceptThread = (HANDLE)_beginthreadex(NULL, 0, AcceptThread, this, 0, NULL);
+	if (_acceptThread == NULL) return false;
 
 	// 워커 스레드 생성
 	for (unsigned int i = 0; i < workerCount; i++)
@@ -72,11 +76,19 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 		_threads.push_back(hWorkerThread);
 	}
 
+	// 프레임 스레드 생성
+	timeBeginPeriod(1);
+	_frameThread = (HANDLE)_beginthreadex(NULL, 0, FrameThread, this, 0, NULL);
+	if (_frameThread == NULL) return false;
+
 	return true;
 }
 
 void CNetServer::Stop()
 {
+	if (_isRunning == false)
+		return;
+
 	_isRunning = false;
 
 	// 리슨 소켓 닫기
@@ -85,42 +97,57 @@ void CNetServer::Stop()
 		closesocket(_listenSock);
 		_listenSock = INVALID_SOCKET;
 	}
+	
+	// Accept 스레드 종료
+	if (_acceptThread != NULL)
+	{
+		WaitForSingleObject(_acceptThread, INFINITE);
+		CloseHandle(_acceptThread);
+		_acceptThread = NULL;
+	}
+
+	// 프레임 스레드 종료
+	if (_frameThread != NULL)
+	{
+		WaitForSingleObject(_frameThread, INFINITE);
+		CloseHandle(_frameThread);
+		_frameThread = NULL;
+		timeEndPeriod(1);
+	}
+
+	// 남은 세션 끊기
+	for (DWORD i = 0; i < _maxSessionCount; i++)
+		Disconnect(_sessions[i].sessionID);
+
+	while (_sessionCount > 0)
+		Sleep(1);
 
 	// 워커 스레드 종료
-	for (int i = 0; i < _threads.size(); i++)
+	bool isAllGroupIdle;
+	do
 	{
-		PostQueuedCompletionStatus(_hcp, 0, 0, 0);
-	}
+		isAllGroupIdle = true;
+		for (CGroup* group : _groups)
+		{
+			if (group->_state != CGroup::STATE_IDLE)
+			{
+				isAllGroupIdle = false;
+				Sleep(1);
+				break;
+			}
+		}
+	} while (!isAllGroupIdle);
 
+	for (int i = 0; i < _threads.size(); i++)
+		PostQueuedCompletionStatus(_hcp, 0, 0, 0);
 	WaitForMultipleObjects((DWORD)_threads.size(), _threads.data(), TRUE, INFINITE);
 	for (HANDLE hThread : _threads)
-	{
 		CloseHandle(hThread);
-	}
 	_threads.clear();
 
-	// 남은 세션 정리
-	if (_sessions != nullptr)
-	{
-		for (DWORD i = 0; i < _maxSessionCount; i++)
-		{
-			Session* session = &_sessions[i];
-			if (session->ioCount & Session::RELEASE_FLAG)
-				continue;
-
-			closesocket(session->sock);
-
-			for (int j = 0; j < session->sendingCount; j++)
-				Packet::Free(session->sendingPackets[j]);
-
-			Packet* packet;
-			while (session->sendQ.Dequeue(packet))
-				Packet::Free(packet);
-		}
-
-		delete[] _sessions;
-		_sessions = nullptr;
-	}
+	// 자원 정리
+	delete[] _sessions;
+	_sessions = nullptr;
 
 	if (_hcp != NULL)
 	{
@@ -167,6 +194,46 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 		}
 		return true;
 	}
+
+	ReturnSession(session);
+	return true;
+}
+
+// 그룹
+void CNetServer::RegisterGroup(CGroup* group, DWORD frameInterval)
+{
+	if (_isRunning)	// 동적 그룹 추가할 때 지우기
+		__debugbreak();
+
+	group->_server = this;
+	group->_frameInterval = frameInterval;
+	if (frameInterval != 0)
+	{
+		DWORD64 now = GetTimeMs();
+		group->_lastUpdateTick = now;
+		group->_nextFrameTick = now + frameInterval;
+	}
+	_groups.push_back(group);
+}
+
+bool CNetServer::MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller)
+{
+	Session* session = AcquireSession(sessionID);
+	if (session == nullptr)
+		return false;
+
+	if (target == nullptr					// nullptr로 이동 막음
+		|| session->group != caller			// 다른 그룹의 세션 이동 막음
+		|| session->targetGroup != nullptr	// 중복 이동 막음
+		|| target == session->group)		// 제자리 이동 막음
+	{
+		ReturnSession(session);
+		return false;
+	}
+
+	if (caller != NONE_GROUP)
+		caller->_moveMembers.push_back(session);
+	session->targetGroup = target;
 
 	ReturnSession(session);
 	return true;
@@ -304,10 +371,49 @@ void CNetServer::WorkerThreadMain()
 			SendPost(session);
 			ReturnSession(session);
 			break;
+		case CompletionType::GROUP_EXEC:
+			GroupProc((CGroup*)CompletionKey);
+			break;
 		default:
 			__debugbreak();
 			break;
 		}
+	}
+}
+
+unsigned int __stdcall CNetServer::FrameThread(LPVOID arg)
+{
+	CNetServer* server = (CNetServer*)arg;
+	server->FrameThreadMain();
+	return 0;
+}
+
+void CNetServer::FrameThreadMain()
+{
+	while (_isRunning)
+	{
+		DWORD64 now = GetTimeMs();
+		DWORD64 wait = 100;
+
+		for (CGroup* group : _groups)
+		{
+			if (group->_frameInterval == 0)
+				continue;
+
+			DWORD64 next = group->_nextFrameTick;
+			if (now >= next)
+			{
+				if (group->_state == CGroup::STATE_IDLE)	// 쉬는 그룹만 깨움
+					RequestGroupExec(group);
+				wait = 1;
+			}
+			else if (wait > next - now)
+			{
+				wait = next - now;
+			}
+		}
+
+		Sleep((DWORD)wait);
 	}
 }
 
@@ -351,11 +457,17 @@ void CNetServer::ReleaseSession(Session* session)
 	while (session->sendQ.Dequeue(packet))
 		Packet::Free(packet);
 
-	InterlockedDecrement(&_sessionCount);
-
-	OnRelease(session->sessionID);
-
-	_indexStack.Push((DWORD)(session - _sessions));
+	if (session->group == NONE_GROUP)	// NONE_GROUP 세션
+	{
+		InterlockedDecrement(&_sessionCount);
+		OnRelease(session->sessionID);
+		_indexStack.Push((DWORD)(session - _sessions));
+	}
+	else	// 그룹 세션 : 그룹 깨우기
+	{
+		CGroup* group = session->MarkReleasing();
+		RequestGroupExec(group);
+	}
 }
 
 bool CNetServer::DisconnectSession(Session* session)
@@ -367,68 +479,102 @@ bool CNetServer::DisconnectSession(Session* session)
 	return true;
 }
 
+/*
+* 그룹
+*/
+
+void CNetServer::RequestGroupExec(CGroup* group)
+{
+	LONG oldState = InterlockedOr(&group->_state, CGroup::STATE_PENDING);
+
+	// Running, Pending 둘 다 없으면 PQCS
+	if (0 != (oldState & (CGroup::STATE_PENDING | CGroup::STATE_RUNNING)))
+		return;
+
+	if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)group, (LPOVERLAPPED)&s_groupExecOverlapped))
+	{
+		DWORD errCode = GetLastError();
+		__debugbreak();
+	}
+}
+
+void CNetServer::GroupProc(CGroup* group)
+{
+	while(true)
+	{
+		InterlockedExchange(&group->_state, CGroup::STATE_RUNNING);
+
+		group->Run();
+
+		// 그룹 이동
+		for (Session* session : group->_moveMembers)
+			EnterGroup(session);
+		group->_moveMembers.clear();
+
+		// 세션 반환
+		for (Session* session : group->_releaseMembers)
+		{
+			InterlockedDecrement(&_sessionCount);
+			_indexStack.Push((DWORD)(session - _sessions));
+		}
+		group->_releaseMembers.clear();
+
+		// 그룹 실행 되는 동안 요청이 들어왔으면 반복
+		if (InterlockedCompareExchange(&group->_state, CGroup::STATE_IDLE, CGroup::STATE_RUNNING)
+			== CGroup::STATE_RUNNING)
+			break;
+	}
+}
+
+void CNetServer::EnterGroup(Session* session)
+{
+	CGroup* target = session->targetGroup;
+	session->targetGroup = nullptr;
+	session->group = target;
+
+	target->_enterQ.Enqueue(session);
+	RequestGroupExec(target);
+}
+
+/*
+* 송수신
+*/
+
 void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 {
-	session->recvQ.MoveRear(cbTransferred);
+	session->recvBuffer.MoveRear(cbTransferred);
 
 	LONG64 recvCount = 0;
+	Packet* packet;
 
-	while (true)
+	if (session->group == NONE_GROUP)	// NONE_GROUP 세션 : 바로 OnRecv
 	{
-		int useSize = session->recvQ.GetUseSize();
-		if (useSize < sizeof(NetServerHeader))
-			break;
-
-		NetServerHeader header;
-		session->recvQ.Peek((char*)&header, sizeof(header));
-
-		// 패킷 코드 불일치
-		if (header._byteCode != Packet::PACKET_CODE)
+		while (ParsePacket(session, packet) == true)
 		{
-			InterlockedAdd64(&_recvMessageTotal, recvCount);
-			if (DisconnectSession(session))
-				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
-			ReturnSession(session);
-			return;
+			// 그룹 이동 발생 시 이후 패킷 폐기
+			if (session->targetGroup == nullptr)
+				OnRecv(session->sessionID, packet);
+			Packet::Free(packet);
+			recvCount++;
 		}
 
-		// 수신 길이 초과
-		if (header._len > Packet::eBUFFER_DEFAULT)
+		if (session->targetGroup != nullptr)
+			EnterGroup(session);
+	}
+	else	// 그룹 세션 : 큐에 넣고 그룹 깨우기
+	{
+		while (ParsePacket(session, packet) == true)
 		{
-			InterlockedAdd64(&_recvMessageTotal, recvCount);
-			if (DisconnectSession(session))
-				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
-			ReturnSession(session);
-			return;
+			session->recvQ.Enqueue(packet);
+			recvCount++;
 		}
 
-		// 아직 다 받지 못함
-		if (useSize < sizeof(header) + header._len)
-			break;
-
-		Packet* recvPacket = Packet::Alloc();
-		session->recvQ.Dequeue(recvPacket->GetBufferPtr(), sizeof(header) + header._len);
-		recvPacket->MoveWritePos(header._len);
-
-		// checksum 불일치
-		if (recvPacket->Decode() == false)
-		{
-			InterlockedAdd64(&_recvMessageTotal, recvCount);
-			if (DisconnectSession(session))
-				InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
-			ReturnSession(session);
-			Packet::Free(recvPacket);
-			return;
-		}
-
-		OnRecv(session->sessionID, recvPacket);
-		Packet::Free(recvPacket);
-		recvCount++;
+		if (recvCount > 0)
+			RequestGroupExec(session->group);
 	}
 
 	InterlockedAdd64(&_recvMessageTotal, recvCount);
 	RecvPost(session);
-
 	ReturnSession(session);
 }
 
@@ -449,16 +595,16 @@ void CNetServer::RecvPost(Session* session)
 {
 	WSABUF wsabuf[2];
 	DWORD flags = 0;
-	int recvQFreeSize = session->recvQ.GetFreeSize();
-	int recvQDirectSize = session->recvQ.DirectEnqueueSize();
+	int recvQFreeSize = session->recvBuffer.GetFreeSize();
+	int recvQDirectSize = session->recvBuffer.DirectEnqueueSize();
 
-	wsabuf[0].buf = session->recvQ.GetRearBufferPtr();
+	wsabuf[0].buf = session->recvBuffer.GetRearBufferPtr();
 	wsabuf[0].len = recvQDirectSize;
 	int bufCount = 1;
 
 	if (recvQFreeSize > recvQDirectSize)
 	{
-		wsabuf[1].buf = session->recvQ.GetBufferPtr();
+		wsabuf[1].buf = session->recvBuffer.GetBufferPtr();
 		wsabuf[1].len = recvQFreeSize - recvQDirectSize;
 		bufCount = 2;
 	}
@@ -543,4 +689,50 @@ void CNetServer::SendPost(Session* session)
 
 	if (session->isDisconnecting == TRUE)
 		CancelIoEx((HANDLE)session->sock, (LPOVERLAPPED)&session->sendOverlapped);
+}
+
+bool CNetServer::ParsePacket(Session* session, Packet*& packet)
+{
+	int useSize = session->recvBuffer.GetUseSize();
+	if (useSize < sizeof(NetServerHeader))
+		return false;
+
+	NetServerHeader header;
+	session->recvBuffer.Peek((char*)&header, sizeof(header));
+
+	// 패킷 코드 불일치
+	if (header._byteCode != Packet::PACKET_CODE)
+	{
+		if (DisconnectSession(session))
+			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
+		return false;
+	}
+
+	// 수신 길이 초과
+	if (header._len > Packet::eBUFFER_DEFAULT)
+	{
+		if (DisconnectSession(session))
+			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
+		return false;
+	}
+
+	// 아직 다 받지 못함
+	if (useSize < sizeof(header) + header._len)
+		return false;
+
+	Packet* recvPacket = Packet::Alloc();
+	session->recvBuffer.Dequeue(recvPacket->GetBufferPtr(), sizeof(header) + header._len);
+	recvPacket->MoveWritePos(header._len);
+
+	// checksum 불일치
+	if (recvPacket->Decode() == false)
+	{
+		if (DisconnectSession(session))
+			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
+		Packet::Free(recvPacket);
+		return false;
+	}
+
+	packet = recvPacket;
+	return true;
 }

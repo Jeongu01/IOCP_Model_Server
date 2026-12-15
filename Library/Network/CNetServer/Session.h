@@ -4,12 +4,15 @@
 #include "RingBuffer.h"
 #include "PacketBuffer.h"
 #include "LockFreeQueue.h"
+#include "CGroup.h"
+#include <cstddef>
 
 enum class CompletionType
 {
 	RECV,			// WSARecv 완료
 	SEND,			// WSASend 완료
 	SEND_REQ,		// PQCS : 송신 요청
+	GROUP_EXEC,		// PQCS : 그룹 실행 요청
 };
 
 struct MyOverlapped
@@ -39,7 +42,8 @@ struct Session
 
 	SOCKET sock;
 	DWORD64 sessionID;
-	RingBuffer recvQ;
+	RingBuffer recvBuffer;			// TCP 원시 데이터 수신용
+	LockFreeQueue<Packet*> recvQ;	// 완성된 패킷 대기열
 	LockFreeQueue<Packet*> sendQ;
 	Packet* sendingPackets[MAX_SEND_PACKET];	// 송신 중인 패킷들. 정상 완료 시 전부 Free
 	int sendingCount;
@@ -52,10 +56,15 @@ struct Session
 	LONG isSending;
 	LONG isDisconnecting;
 
+	alignas(16) CGroup* group;	// 소속 그룹
+	volatile LONG64 releasing;
+	CGroup* targetGroup;	// 이동할 그룹
+	int groupIndex;	// 소속 그룹의 세션 배열 내 인덱스
+
 	Session() :
 		sock(INVALID_SOCKET),
 		sessionID(INVALID_SESSION),
-		recvQ(RECV_BUFFER_SIZE + 1),
+		recvBuffer(RECV_BUFFER_SIZE + 1),
 		sendingPackets(),
 		sendingCount(0),
 		recvOverlapped(CompletionType::RECV),
@@ -63,7 +72,11 @@ struct Session
 		port(0),
 		ioCount(RELEASE_FLAG),
 		isSending(FALSE),
-		isDisconnecting(TRUE)
+		isDisconnecting(TRUE),
+		group(NONE_GROUP),
+		releasing(0),
+		targetGroup(nullptr),
+		groupIndex(-1)
 	{
 		ip[0] = '\0';
 	}
@@ -78,10 +91,36 @@ struct Session
 		sock = s;
 		strncpy_s(ip, ipAddr, _TRUNCATE);
 		port = portNum;
-		recvQ.ClearBuffer();
+		recvBuffer.ClearBuffer();
 		sendingCount = 0;
 		isSending = FALSE;
 		isDisconnecting = FALSE;
 		sessionID = id;
+		group = NONE_GROUP;
+		releasing = 0;
+		targetGroup = nullptr;
+		groupIndex = -1;
+	}
+
+	/**
+	 * @brief 해제 표시(releasing = 1)를 세우고 그 순간의 소속 그룹을 반환
+	 */
+	CGroup* MarkReleasing()
+	{
+		LONG64 comparand[2] = { (LONG64)group, 0 };
+		while (InterlockedCompareExchange128(
+			(volatile LONG64*)&group,
+			1,
+			comparand[0],
+			comparand) == 0)
+		{
+		}
+		return (CGroup*)comparand[0];
 	}
 };
+
+static_assert(offsetof(Session, releasing) == offsetof(Session, group) + 8,
+	"CAS128: releasing은 group 바로 뒤에 있어야함");
+
+static_assert(offsetof(Session, group) % 16 == 0,
+	"CAS128: group은 16바이트 경계에 있어야 함");

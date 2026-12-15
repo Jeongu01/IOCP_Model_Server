@@ -51,17 +51,24 @@ public:
 	 */
 	bool SendPacket(DWORD64 sessionID, Packet* packet);
 
+	/**
+	 * @brief 그룹 등록
+	 */
+	void RegisterGroup(CGroup* group, DWORD frameInterval);
+
+	/**
+	 * @brief 세션을 다른 그룹으로 이동 요청 (지연 처리)
+	 * @param (caller) 라이브러리 내부용. 직접 넘기지 말 것
+	 */
+	bool MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller = NONE_GROUP);
+
 	virtual bool OnConnectionRequest(char* ip, SHORT port) = 0; // accept 직후 호출
 	virtual void OnAccept(DWORD64 sessionID) = 0; // (Client 정보 / SessionID / 기타등등) = 0; // Accept 후 접속처리 완료 후 호출
 	virtual void OnRelease(DWORD64 sessionID) = 0; // Release 후 호출
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) = 0; // 패킷 수신 완료 후 호출
 	virtual void OnError(int errorCode, std::wstring errorMsg) = 0;
 
-	/**
-	 * @brief 모니터링 누적 값 얻기
-	 * @param 없음
-	 * @return (LONG64)누적 횟수
-	 */
+	// 모니터링
 	LONG64 GetAcceptTotal() const { return _acceptTotal; }				// accpet 성공 횟수 
 	LONG64 GetRecvMessageTotal() const { return _recvMessageTotal; }	// 
 	LONG64 GetSendMessageTotal() const { return _sendMessageTotal; }	//
@@ -76,33 +83,48 @@ private:
 	// 스레드 진입점
 	static unsigned int WINAPI AcceptThread(LPVOID arg);
 	static unsigned int WINAPI WorkerThread(LPVOID arg);
+	static unsigned int WINAPI FrameThread(LPVOID arg);
 
 	void AcceptThreadMain();
 	void WorkerThreadMain();
+	void FrameThreadMain();
 
-	//Session* FindSession(DWORD64 sessionID);
+	// 세션
 	Session* AcquireSession(DWORD64 sessionID);
 	void ReturnSession(Session* session);
 	void ReleaseSession(Session* session);
 	bool DisconnectSession(Session* session);
 
+	// 그룹
+	void RequestGroupExec(CGroup* group);
+	void GroupProc(CGroup* group);
+
+	void EnterGroup(Session* session);
+
+	// 송수신
 	void RecvProc(Session* session, DWORD cbTransferred);
 	void SendProc(Session* session, DWORD cbTransferred);
 
 	void RecvPost(Session* session);
 	void SendPost(Session* session);
 
+	bool ParsePacket(Session* session, Packet*& packet);
+
 private:
 	HANDLE _hcp;
 	SOCKET _listenSock;
-	bool _isRunning;
+	volatile bool _isRunning;
 	std::vector<HANDLE> _threads;
+
+	HANDLE _acceptThread;
+	HANDLE _frameThread;
 
 	Session* _sessions;
 	LockFreeStack<DWORD> _indexStack;
 	volatile LONG _sessionCount;
 	DWORD64 _sessionIDGenerator;
 
+	std::vector<CGroup*> _groups;
 
 	// 설정 옵션 보관
 	DWORD _maxSessionCount;
