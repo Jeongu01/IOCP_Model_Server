@@ -15,11 +15,22 @@
 #define TIMEOUT_CHECK_INTERVAL	20000	// 타임아웃 검사 주기 (20초)
 #define TIMEOUT_THRESHOLD		40000	// 타임아웃 판정 시간 (40초)
 
+using AuthRedis = RedisClient<RedisType::Auth>;
+
 class ChatServer : public CNetServer
 {
 public:
-	bool Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount);
+	bool Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount,
+		const RedisInfo& redisInfo);
 	void Stop();
+
+	enum class TicketResult
+	{
+		OK,
+		NOT_FOUND,
+		MISMATCH,
+		CONSUMED,
+	};
 
 	enum UpdateType
 	{
@@ -40,6 +51,9 @@ public:
 		DISCONN_LOGIN_ALREADY,				// 로그인
 		DISCONN_LOGIN_BAD_LENGTH,
 		DISCONN_LOGIN_DUPLICATE,
+		DISCONN_LOGIN_TICKET_NOT_FOUND,
+		DISCONN_LOGIN_TICKET_MISMATCH,
+		DISCONN_LOGIN_TICKET_CONSUMED,
 
 		DISCONN_MOVE_NOT_LOGIN,				// 섹터 이동
 		DISCONN_MOVE_BAD_LENGTH,
@@ -110,6 +124,13 @@ private:
 	Player* FindPlayerNoLock(DWORD64 sessionID);
 	void DisconnectPlayer(Player* player, DisconnectType type);
 	void DisconnectSession(DWORD64 sessionID, DisconnectType type);
+
+	/**
+	 * @brief 로그인 티켓 소비 ("ticket:" + accountNo 형식)
+	 * @param (accountNo)계정 번호 (sessionKey)세션키
+	 * @return (TicketResult)시도 결과
+	 */
+	TicketResult ConsumeTicket(INT64 accountNo, const char* sessionKey);
 
 private:
 	std::unordered_map<DWORD64, Player*> _sessionMap;

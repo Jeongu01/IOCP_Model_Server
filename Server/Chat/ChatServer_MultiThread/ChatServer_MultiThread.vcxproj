@@ -112,7 +112,7 @@ xcopy /Y /D "$(ProjectDir)..\External\mysql\bin\*.dll" "$(TargetDir)"</Command>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\..\Library\Network\CNetServer;$(ProjectDir)..\..\..\Library\DB;$(ProjectDir)..\..\..\Library\Common</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\ThirdParty\hiredis\include;$(ProjectDir)..\..\..\ThirdParty\redis-plus-plus\include;$(ProjectDir)..\..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\..\Library\Network\CNetServer;$(ProjectDir)..\..\..\Library\DB;$(ProjectDir)..\..\..\Library\Common</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -135,7 +135,7 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
       <ConformanceMode>true</ConformanceMode>
       <Optimization>Disabled</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\..\Library\Network\CNetServer;$(ProjectDir)..\..\..\Library\DB;$(ProjectDir)..\..\..\Library\Common</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\ThirdParty\hiredis\include;$(ProjectDir)..\..\..\ThirdParty\redis-plus-plus\include;$(ProjectDir)..\..\..\ThirdParty\mysql\include;$(ProjectDir)..\..\..\Library\Network\CNetServer;$(ProjectDir)..\..\..\Library\DB;$(ProjectDir)..\..\..\Library\Common</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
     </ClCompile>
     <Link>
@@ -172,12 +172,14 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
     <ClInclude Include="..\..\..\Library\DB\DBConnection.h" />
     <ClInclude Include="..\..\..\Library\DB\DBExecutor.h" />
     <ClInclude Include="..\..\..\Library\DB\IDBJob.h" />
+    <ClInclude Include="..\..\..\Library\DB\RedisClient.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\Session.h" />
     <ClInclude Include="ChatServer.h" />
     <ClInclude Include="CommonProtocol.h" />
     <ClInclude Include="ChatDBJob.h" />
     <ClInclude Include="Player.h" />
+    <ClInclude Include="SRWLock.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -1,9 +1,15 @@
 ﻿#include "ChatServer.h"
 #include <process.h>
 #include <shared_mutex>
+#include <cstring>
+#include <string>
 
-bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
+bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount,
+	const RedisInfo& redisInfo)
 {
+	AuthRedis::SetConnectInfo(redisInfo);
+	AuthRedis::GetInstance().ping();
+
 	_isRunning = true;
 
 	if (false == CNetServer::Start(ip, port, workerCount, activeCount, nagle, maxSessionCount))
@@ -223,6 +229,22 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 	packet->GetData((char*)player->nickname, sizeof(player->nickname));
 	packet->GetData((char*)player->sessionKey, sizeof(player->sessionKey));
 	player->accountNo = accountNo;
+
+	// 로그인 티켓 확인
+	switch (ConsumeTicket(accountNo, player->sessionKey))
+	{
+	case TicketResult::OK:
+		break;
+	case TicketResult::NOT_FOUND:
+		DisconnectPlayer(player, DISCONN_LOGIN_TICKET_NOT_FOUND);
+		return;
+	case TicketResult::MISMATCH:
+		DisconnectPlayer(player, DISCONN_LOGIN_TICKET_MISMATCH);
+		return;
+	case TicketResult::CONSUMED:
+		DisconnectPlayer(player, DISCONN_LOGIN_TICKET_CONSUMED);
+		return;
+	}
 
 	// 중복 로그인 체크
 	DWORD64 kickSessionID = INVALID_SESSION;
@@ -507,4 +529,22 @@ void ChatServer::DisconnectSession(DWORD64 sessionID, DisconnectType type)
 {
 	if (Disconnect(sessionID))
 		InterlockedIncrement64(&_disconnectCount[type]);
+}
+
+ChatServer::TicketResult ChatServer::ConsumeTicket(INT64 accountNo, const char* sessionKey)
+{
+	auto& redis = AuthRedis::GetInstance();
+	const std::string key = "ticket:" + std::to_string(accountNo);
+	auto ticket = redis.get(key);
+	if (!ticket)
+		return TicketResult::NOT_FOUND;
+
+	if (ticket->size() != SESSION_KEY_SIZE || memcmp(ticket->data(), sessionKey, SESSION_KEY_SIZE))
+		return TicketResult::MISMATCH;
+
+	// 다른 요청으로 이미 삭제됨.
+	if (redis.del(key) != 1)
+		return TicketResult::CONSUMED;
+
+	return TicketResult::OK;
 }
