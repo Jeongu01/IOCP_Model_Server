@@ -249,6 +249,11 @@ public:
 	// Return: (int)복사한 사이즈.
 	//////////////////////////////////////////////////////////////////////////
 	int	PutData(char* chpSrc, int iSrcSize);
+	
+	//////////////////////////////////////////////////////////////////////////
+	// 읽기 실패 여부. 읽은 뒤 항상 확인
+	//////////////////////////////////////////////////////////////////////////
+	bool IsFail(void) const { return m_bFail; }
 
 private:
 	Packet();
@@ -279,7 +284,11 @@ protected:
 	{
 		if (iSize <= 0) return true;
 		int freeSize = m_iBufferSize - m_iWritePos;
-		if (freeSize < iSize) return false;
+		if (freeSize < iSize)
+		{
+			OnWriteOverflow();
+			return false;
+		}
 
 		memcpy(m_chpBuffer + m_iWritePos, pSrc, iSize);
 
@@ -290,8 +299,13 @@ protected:
 
 	__forceinline bool _Pop(void* pDest, int iSize)
 	{
+		if (m_bFail) return false;
 		if (iSize <= 0) return true;
-		if (m_iWritePos - m_iReadPos < iSize) return false;
+		if (m_iWritePos - m_iReadPos < iSize)
+		{
+			m_bFail = true;
+			return false;
+		}
 
 		memcpy(pDest, m_chpBuffer + m_iReadPos, iSize);
 
@@ -306,6 +320,7 @@ protected:
 		return true;
 	}
 
+	static void OnWriteOverflow();	// 크래시
 
 protected:
 	char* m_chpBuffer;
@@ -315,4 +330,5 @@ protected:
 	int m_iHeaderSize;
 	bool m_bEncoded;
 	volatile LONG m_refCount;
+	bool m_bFail;
 };

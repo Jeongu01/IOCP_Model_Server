@@ -96,6 +96,11 @@ void LoginServer::OnRecv(DWORD64 sessionID, Packet* packet)
 
 	WORD type;
 	(*packet) >> type;
+	if (packet->IsFail())
+	{
+		DisconnectSession(sessionID, DISCONN_BAD_PACKET);
+		return;
+	}
 
 	if (type == en_PACKET_CS_LOGIN_REQ_LOGIN) PacketProcLogin(session, packet);
 	else DisconnectSession(sessionID, DISCONN_UNKNOWN_TYPE);
@@ -151,14 +156,15 @@ void LoginServer::PacketProcLogin(LoginSession* session, Packet* packet)
 	INT64 accountNo;
 	char sessionKey[SESSION_KEY_SIZE];	
 
-	// 이상한 패킷
-	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(sessionKey))
-	{
-		DisconnectSession(session->sessionID, DISCONN_LOGIN_BAD_LENGTH);
-		return;
-	}
 	(*packet) >> accountNo;
 	packet->GetData(sessionKey, sizeof(sessionKey));
+
+	// 이상한 패킷
+	if (packet->IsFail() || packet->GetDataSize() != 0)
+	{
+		DisconnectSession(session->sessionID, DISCONN_BAD_PACKET);
+		return;
+	}
 
 	BYTE status = dfLOGIN_STATUS_FAIL;
 

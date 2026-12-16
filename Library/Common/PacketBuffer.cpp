@@ -2,6 +2,7 @@
 #include "LockFreeMemoryPoolTLS.h"
 #include <cstddef>
 #include <cstdlib>
+#include "CrashDump.h"
 
 namespace
 {
@@ -38,6 +39,7 @@ void Packet::Clear(void)
 	m_iWritePos = eHEADER_RESERVE;
 	m_iHeaderSize = 0;
 	m_bEncoded = false;
+	m_bFail = false;
 }
 
 int Packet::MoveWritePos(int iSize)
@@ -92,6 +94,7 @@ Packet& Packet::operator=(Packet& clSrcPacket)
 	m_iWritePos = clSrcPacket.m_iWritePos;
 	m_iHeaderSize = clSrcPacket.m_iHeaderSize;
 	m_bEncoded = clSrcPacket.m_bEncoded;
+	m_bFail = clSrcPacket.m_bFail;
 
 	return *this;
 }
@@ -100,37 +103,14 @@ int Packet::GetData(char* chpDest, int iSize)
 {
 	if (iSize <= 0)
 		return 0;
-
-	int dataSize = m_iWritePos - m_iReadPos;
-	if (dataSize < iSize)
-		iSize = dataSize;
-
-	memcpy(chpDest, m_chpBuffer + m_iReadPos, iSize);
-
-	m_iReadPos += iSize;
-
-	if (m_iWritePos == m_iReadPos)
-	{
-		m_iReadPos = eHEADER_RESERVE;
-		m_iWritePos = eHEADER_RESERVE;
-	}
-
-	return iSize;
+	return _Pop(chpDest, iSize) ? iSize : 0;
 }
 
 int Packet::PutData(char* chpSrc, int iSrcSize)
 {
 	if (iSrcSize <= 0)
 		return 0;
-
-	int freeSize = m_iBufferSize - m_iWritePos;
-	if (freeSize < iSrcSize)
-		iSrcSize = freeSize;
-
-	memcpy(m_chpBuffer + m_iWritePos, chpSrc, iSrcSize);
-
-	m_iWritePos += iSrcSize;
-
+	_Push(chpSrc, iSrcSize);
 	return iSrcSize;
 }
 
@@ -249,4 +229,9 @@ LONG64 Packet::GetUseCount(void)
 DWORD Packet::GetCapacityCount(void)
 {
 	return s_packetPool.GetCapacityCount();
+}
+
+void Packet::OnWriteOverflow()
+{
+	jeongu::CrashDump::Crash();
 }

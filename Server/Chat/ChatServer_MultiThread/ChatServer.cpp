@@ -175,6 +175,11 @@ void ChatServer::ProcessRecv(DWORD64 sessionID, Packet* packet)
 
 	WORD type;
 	(*packet) >> type;
+	if (packet->IsFail())
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_BAD_PACKET);
+		return;
+	}
 
 	InterlockedIncrement64(&_updateTotal);
 
@@ -215,19 +220,19 @@ void ChatServer::PacketProcLogin(Player* player, Packet* packet)
 		return;
 	}
 
-	// 이상한 패킷
-	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(player->id)
-		+ sizeof(player->nickname) + sizeof(player->sessionKey))
-	{
-		DisconnectPlayer(player, DisconnectType::DISCONN_LOGIN_BAD_LENGTH);
-		return;
-	}
-
 	(*packet) >> accountNo;
 
 	packet->GetData((char*)player->id, sizeof(player->id));
 	packet->GetData((char*)player->nickname, sizeof(player->nickname));
 	packet->GetData((char*)player->sessionKey, sizeof(player->sessionKey));
+
+	// 이상한 패킷
+	if (packet->IsFail() || packet->GetDataSize() != 0)
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_BAD_PACKET);
+		return;
+	}
+
 	player->accountNo = accountNo;
 
 	// 로그인 티켓 확인
@@ -293,14 +298,14 @@ void ChatServer::PacketProcSectorMove(Player* player, Packet* packet)
 		return;
 	}
 
+	(*packet) >> accountNo >> sectorX >> sectorY;
+
 	// 이상한 패킷
-	if (packet->GetDataSize() != sizeof(accountNo) + sizeof(sectorX) + sizeof(sectorY))
+	if (packet->IsFail() || packet->GetDataSize() != 0)
 	{
-		DisconnectPlayer(player, DisconnectType::DISCONN_MOVE_BAD_LENGTH);
+		DisconnectPlayer(player, DisconnectType::DISCONN_BAD_PACKET);
 		return;
 	}
-
-	(*packet) >> accountNo >> sectorX >> sectorY;
 
 	// 패킷의 accountNo와 서버가 관리중인 accountNo가 다름
 	if (accountNo != player->accountNo)
@@ -385,14 +390,23 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 		return;
 	}
 
+	(*packet) >> accountNo >> msgLen;
+
 	// 이상한 패킷
-	if (packet->GetDataSize() < sizeof(accountNo) + sizeof(msgLen))
+	if (packet->IsFail() || msgLen > sizeof(message))
 	{
-		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_BAD_LENGTH);
+		DisconnectPlayer(player, DisconnectType::DISCONN_BAD_PACKET);
 		return;
 	}
 
-	(*packet) >> accountNo >> msgLen;
+	packet->GetData((char*)message, msgLen);
+
+	// 이상한 패킷
+	if (packet->IsFail() || packet->GetDataSize() != 0)
+	{
+		DisconnectPlayer(player, DisconnectType::DISCONN_BAD_PACKET);
+		return;
+	}
 
 	// 패킷의 accountNo와 서버가 관리중인 accountNo가 다름
 	if (accountNo != player->accountNo)
@@ -400,14 +414,6 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_ACCOUNT_MISMATCH);
 		return;
 	}
-
-	// 메시지 길이 부적절
-	if (msgLen > sizeof(message) || msgLen != packet->GetDataSize())
-	{
-		DisconnectPlayer(player, DisconnectType::DISCONN_MSG_BAD_MSG_LENGTH);
-		return;
-	}
-	packet->GetData((char*)message, msgLen);
 
 	Packet* resPacket = Packet::Alloc();
 	mpResMessage(resPacket, player->accountNo, player->id, player->nickname, msgLen, message);
