@@ -149,6 +149,7 @@ xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</Comm
     <ClInclude Include="..\..\Library\DB\DBConnection.h" />
     <ClInclude Include="..\..\Library\DB\IDBJob.h" />
     <ClInclude Include="..\..\Library\DB\RedisClient.h" />
+    <ClInclude Include="..\..\Library\Network\CNetServer\CGroup.h" />
     <ClInclude Include="..\..\Library\Network\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\Library\Network\CNetServer\Session.h" />
     <ClInclude Include="CommonProtocol.h" />
@@ -160,6 +161,7 @@ xcopy /Y /D "$(ProjectDir)..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</Comm
     <ClCompile Include="..\..\Library\Common\PacketBuffer.cpp" />
     <ClCompile Include="..\..\Library\Common\RingBuffer.cpp" />
     <ClCompile Include="..\..\Library\DB\DBConnection.cpp" />
+    <ClCompile Include="..\..\Library\Network\CNetServer\CGroup.cpp" />
     <ClCompile Include="..\..\Library\Network\CNetServer\CNetServer.cpp" />
     <ClCompile Include="LoginServer.cpp" />
     <ClCompile Include="main.cpp" />

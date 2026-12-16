@@ -156,6 +156,7 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
     <ClCompile Include="..\..\..\Library\Common\RingBuffer.cpp" />
     <ClCompile Include="..\..\..\Library\DB\DBConnection.cpp" />
     <ClCompile Include="..\..\..\Library\DB\DBExecutor.cpp" />
+    <ClCompile Include="..\..\..\Library\Network\CNetServer\CGroup.cpp" />
     <ClCompile Include="..\..\..\Library\Network\CNetServer\CNetServer.cpp" />
     <ClCompile Include="ChatServer.cpp" />
     <ClCompile Include="main.cpp" />
@@ -173,6 +174,7 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
     <ClInclude Include="..\..\..\Library\DB\DBExecutor.h" />
     <ClInclude Include="..\..\..\Library\DB\IDBJob.h" />
     <ClInclude Include="..\..\..\Library\DB\RedisClient.h" />
+    <ClInclude Include="..\..\..\Library\Network\CNetServer\CGroup.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\Session.h" />
     <ClInclude Include="ChatServer.h" />

@@ -36,6 +36,9 @@
     <ClCompile Include="..\..\Library\DB\DBConnection.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Library\Network\CNetServer\CGroup.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="LoginServer.h">
@@ -78,6 +81,9 @@
       <Filter>소스 파일</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Library\DB\IDBJob.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Library\Network\CNetServer\CGroup.h">
       <Filter>소스 파일</Filter>
     </ClInclude>
   </ItemGroup>
