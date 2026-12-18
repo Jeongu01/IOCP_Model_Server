@@ -3,7 +3,7 @@
 #include <process.h>
 #include <stdio.h>
 
-DBExecutor::DBExecutor() : _hIocp(nullptr), _hThread(nullptr), _isRunning(false), _queueSize(0)
+DBExecutor::DBExecutor() : _hIocp(nullptr), _hThread(nullptr), _isRunning(false), _log(L"DBExec"), _queueSize(0)
 {
 }
 
@@ -23,7 +23,7 @@ bool DBExecutor::Start(const char* host, const char* user, const char* passwd, c
 	_hIocp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1);
 	if (_hIocp == nullptr)
 	{
-		printf("[DB] CreateIoCompletionPort failed: %lu\n", GetLastError());
+		_log.Log(LogLevel::LEVEL_ERROR, L"CreateIoCompletionPort failed. Error Code:%u", GetLastError());
 		_db.Disconnect();
 		return false;
 	}
@@ -31,13 +31,14 @@ bool DBExecutor::Start(const char* host, const char* user, const char* passwd, c
 	_hThread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, DBThread, this, 0, nullptr));
 	if (_hThread == nullptr)
 	{
-		printf("[DB] _beginthreadex failed\n");
+		_log.Log(LogLevel::LEVEL_ERROR, L"DB thread create failed. Error Code:%d", errno);
 		CloseHandle(_hIocp);
 		_hIocp = nullptr;
 		_db.Disconnect();
 		return false;
 	}
 	
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Start. host:%hs port:%u db:%hs", host, port, db);
 	_isRunning = true;
 	return true;
 }
@@ -57,7 +58,7 @@ void DBExecutor::Stop()
 	_hThread = nullptr;
 	_hIocp = nullptr;
 
-	printf("[DB] stopped. remaining queue: %ld\n", _queueSize);
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Stop. remaining queue:%ld", _queueSize);
 
 	_db.Disconnect();
 }
@@ -69,7 +70,7 @@ bool DBExecutor::PostJob(IDBJob* job)
 	if (!PostQueuedCompletionStatus(_hIocp, 0, KEY_JOB, reinterpret_cast<LPOVERLAPPED>(job)))
 	{
 		InterlockedDecrement(&_queueSize);
-		printf("[DB] PQCS failed: %lu\n", GetLastError());
+		_log.Log(LogLevel::LEVEL_ERROR, L"PQCS failed. Error Code:%u", GetLastError());
 		delete job;
 		return false;
 	}
@@ -95,7 +96,7 @@ void DBExecutor::DBThreadMain()
 
 		if (!GetQueuedCompletionStatus(_hIocp, &bytes, &key, &overlapped, INFINITE))
 		{
-			printf("[DB] GQCS failed: %lu\n", GetLastError());
+			_log.Log(LogLevel::LEVEL_ERROR, L"GQCS failed. Error Code:%u", GetLastError());
 			break;
 		}
 
@@ -107,7 +108,7 @@ void DBExecutor::DBThreadMain()
 		IDBJob* job = reinterpret_cast<IDBJob*>(overlapped);
 		if (!job->Exec(_db))
 		{
-			printf("[DB] job failed (errno %u: %s)\n  SQL: %s\n", _db.ErrorNo(), _db.Error(), _db.LastQuery());
+			_log.Log(LogLevel::LEVEL_ERROR, L"job failed. Error Code:%u %hs SQL:%hs", _db.ErrorNo(), _db.Error(), _db.LastQuery());
 		}
 
 		delete job;

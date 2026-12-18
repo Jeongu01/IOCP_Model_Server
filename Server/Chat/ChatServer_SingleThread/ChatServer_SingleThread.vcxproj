@@ -134,14 +134,19 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\..\Library\Common\CpuUsage.h" />
     <ClInclude Include="..\..\..\Library\Common\CrashDump.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeMemoryPool.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeMemoryPoolTLS.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeQueue.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeStack.h" />
+    <ClInclude Include="..\..\..\Library\Common\Logger.h" />
     <ClInclude Include="..\..\..\Library\Common\PacketBuffer.h" />
+    <ClInclude Include="..\..\..\Library\Common\PerformanceMonitor.h" />
     <ClInclude Include="..\..\..\Library\Common\Profiler.h" />
     <ClInclude Include="..\..\..\Library\Common\RingBuffer.h" />
+    <ClInclude Include="..\..\..\Library\Common\TimeUtils.h" />
+    <ClInclude Include="..\..\..\Library\Network\CNetServer\CGroup.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\Session.h" />
     <ClInclude Include="ChatServer.h" />
@@ -149,10 +154,14 @@
     <ClInclude Include="Player.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\Library\Common\CpuUsage.cpp" />
     <ClCompile Include="..\..\..\Library\Common\CrashDump.cpp" />
+    <ClCompile Include="..\..\..\Library\Common\Logger.cpp" />
     <ClCompile Include="..\..\..\Library\Common\PacketBuffer.cpp" />
+    <ClCompile Include="..\..\..\Library\Common\PerformanceMonitor.cpp" />
     <ClCompile Include="..\..\..\Library\Common\Profiler.cpp" />
     <ClCompile Include="..\..\..\Library\Common\RingBuffer.cpp" />
+    <ClCompile Include="..\..\..\Library\Network\CNetServer\CGroup.cpp" />
     <ClCompile Include="..\..\..\Library\Network\CNetServer\CNetServer.cpp" />
     <ClCompile Include="ChatServer.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">C:\Users\USER\문서\GitHub\IOCP_Model_Server\NetworkLibrary\CNetServer\CNetServer;C:\Users\USER\문서\GitHub\IOCP_Model_Server\MyLibrary;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

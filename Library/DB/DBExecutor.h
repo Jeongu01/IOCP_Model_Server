@@ -2,6 +2,7 @@
 #include <WinSock2.h>
 #include <Windows.h>
 #include "DBConnection.h"
+#include "Logger.h"
 
 class IDBJob;
 
@@ -38,6 +39,8 @@ private:
 	HANDLE _hIocp;
 	HANDLE _hThread;
 	bool _isRunning;
+
+	Logger _log;
 
 	alignas(64) volatile LONG _queueSize;
 };

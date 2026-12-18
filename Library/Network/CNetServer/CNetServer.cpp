@@ -13,35 +13,53 @@ CNetServer::CNetServer() :
 	_acceptThread(NULL), _frameThread(NULL),
 	_sessions(nullptr), _sessionCount(0), _sessionIDGenerator(0), 
 	_maxSessionCount(0), _nagle(TRUE),_acceptTotal(0), _recvMessageTotal(0), 
-	_sendMessageTotal(0), _WSARecvTotal(0), _WSASendTotal(0)
+	_sendMessageTotal(0), _WSARecvTotal(0), _WSASendTotal(0), _log(L"NetLib")
 {
 }
 
 CNetServer::~CNetServer()
 {
 	if (_isRunning)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"~CNetServer called while running");
 		__debugbreak();
+	}
 }
 
 bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
 {
 	if (maxSessionCount == 0 || maxSessionCount > Session::INDEX_MASK + 1)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Start failed. Invalid maxSessionCount:%u", maxSessionCount);
 		return false;
+	}
 
 	WSADATA wsa;
-	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+	int  wsaErr = WSAStartup(MAKEWORD(2, 2), &wsa);
+	if (wsaErr != 0)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"WSAStartup failed. Error Code:%d", wsaErr);
 		return false;
+	}
 
 	_maxSessionCount = maxSessionCount;
 	_nagle = nagle;
 
 	// IOCP 생성
 	_hcp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, activeCount);
-	if (_hcp == NULL) return false;
+	if (_hcp == NULL) 
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"CreateIoCompletionPort failed. Error Code:%d", GetLastError());
+		return false;
+	}
 
 	// 리슨 소켓 생성
 	_listenSock = socket(AF_INET, SOCK_STREAM, 0);
-	if (_listenSock == INVALID_SOCKET) return false;
+	if (_listenSock == INVALID_SOCKET) 
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"socket failed. Error Code:%d", WSAGetLastError());
+		return false;
+	}
 
 	SOCKADDR_IN serveraddr;
 	ZeroMemory(&serveraddr, sizeof(serveraddr));
@@ -51,11 +69,17 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 
 	// bind
 	if (bind(_listenSock, (SOCKADDR*)&serveraddr, sizeof(serveraddr)) == SOCKET_ERROR)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"bind failed. ip:%hs port:%u Error Code:%d", ip, (USHORT)port, WSAGetLastError());
 		return false;
+	}
 
 	// listen
 	if (listen(_listenSock, SOMAXCONN) == SOCKET_ERROR)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"listen failed. Error Code:%d", WSAGetLastError());
 		return false;
+	}
 
 	// Session 배열 세팅
 	_sessions = new Session[_maxSessionCount];
@@ -66,21 +90,36 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 
 	// Accept 스레드 생성
 	_acceptThread = (HANDLE)_beginthreadex(NULL, 0, AcceptThread, this, 0, NULL);
-	if (_acceptThread == NULL) return false;
+	if (_acceptThread == NULL) 
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Accept thread create failed. Error Code:%d", errno);
+		return false;
+	}
 
 	// 워커 스레드 생성
 	for (unsigned int i = 0; i < workerCount; i++)
 	{
 		HANDLE hWorkerThread = (HANDLE)_beginthreadex(NULL, 0, WorkerThread, this, 0, NULL);
-		if (hWorkerThread == NULL) return false;
+		if (hWorkerThread == NULL) 
+		{
+			_log.Log(LogLevel::LEVEL_ERROR, L"Worker thread create failed. index:%d Error Code:%d", i, errno);
+			return false;
+		}
 		_threads.push_back(hWorkerThread);
 	}
 
 	// 프레임 스레드 생성
 	timeBeginPeriod(1);
 	_frameThread = (HANDLE)_beginthreadex(NULL, 0, FrameThread, this, 0, NULL);
-	if (_frameThread == NULL) return false;
+	if (_frameThread == NULL) 
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Frame thread create failed. Error Code:%d", errno);
+		return false;
+	}
 
+	_log.Log(LogLevel::LEVEL_SYSTEM, 
+		L"NetServer Start. ip:%hs port:%u worker:%u active:%u nagle:%d maxSession:%u group:%zu",
+		ip, (USHORT)port, workerCount, activeCount, nagle, maxSessionCount, _groups.size());
 	return true;
 }
 
@@ -90,6 +129,7 @@ void CNetServer::Stop()
 		return;
 
 	_isRunning = false;
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"Stop Begin.");
 
 	// 리슨 소켓 닫기
 	if (_listenSock != INVALID_SOCKET)
@@ -156,6 +196,7 @@ void CNetServer::Stop()
 	}
 
 	WSACleanup();
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"Stop End.");
 }
 
 int CNetServer::GetSessionCount()
@@ -190,6 +231,7 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 		if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)session, (LPOVERLAPPED)&s_sendRequestedOverlapped))
 		{
 			DWORD errCode = GetLastError();
+			_log.Log(LogLevel::LEVEL_ERROR, L"PQCS(SEND_REQ) failed. Error Code:%d sessionID:%llu", errCode, sessionID);
 			__debugbreak();
 		}
 		return true;
@@ -203,7 +245,10 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 void CNetServer::RegisterGroup(CGroup* group, DWORD frameInterval)
 {
 	if (_isRunning)	// 동적 그룹 추가할 때 지우기
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"RegisterGroup called whlile running");
 		__debugbreak();
+	}
 
 	group->_server = this;
 	group->_frameInterval = frameInterval;
@@ -258,6 +303,8 @@ void CNetServer::AcceptThreadMain()
 		client_sock = accept(_listenSock, (SOCKADDR*)&clientaddr, &addrlen);
 		if (client_sock == INVALID_SOCKET)
 		{
+			if (_isRunning)
+				_log.Log(LogLevel::LEVEL_ERROR, L"accept failed. Accept thread exit. Error Code:%d", WSAGetLastError());
 			break;
 		}
 		_acceptTotal++;
@@ -270,6 +317,7 @@ void CNetServer::AcceptThreadMain()
 		DWORD index;
 		if (_indexStack.Pop(&index) == false)
 		{
+			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected. session full. ip:%hs port:%u", ipStr, (USHORT)port);
 			closesocket(client_sock);
 			continue;
 		}
@@ -277,6 +325,7 @@ void CNetServer::AcceptThreadMain()
 		// IP 필터링
 		if (OnConnectionRequest(ipStr, port) == false)
 		{
+			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected by OnConnectionRequest. ip:%hs port:%u", ipStr, (USHORT)port);
 			_indexStack.Push(index);
 			closesocket(client_sock);
 			continue;
@@ -342,9 +391,9 @@ void CNetServer::WorkerThreadMain()
 			break;
 		}
 
-		// 시간 초과
 		if (overlapped == NULL)
 		{
+			_log.Log(LogLevel::LEVEL_ERROR, L"GQCS failed. Error Code:%d", GetLastError());
 			__debugbreak();
 			continue;
 		}
@@ -375,6 +424,7 @@ void CNetServer::WorkerThreadMain()
 			GroupProc((CGroup*)CompletionKey);
 			break;
 		default:
+			_log.Log(LogLevel::LEVEL_ERROR, L"Unknown completion type:%d", (int)overlapped->type);
 			__debugbreak();
 			break;
 		}
@@ -494,6 +544,7 @@ void CNetServer::RequestGroupExec(CGroup* group)
 	if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)group, (LPOVERLAPPED)&s_groupExecOverlapped))
 	{
 		DWORD errCode = GetLastError();
+		_log.Log(LogLevel::LEVEL_ERROR, L"PQCS(GROUP_EXEC) failed. Error Code:%d", errCode);
 		__debugbreak();
 	}
 }
@@ -625,6 +676,7 @@ void CNetServer::RecvPost(Session* session)
 			if (session->isDisconnecting == FALSE
 				&& errCode != WSAECONNRESET)
 			{
+				_log.Log(LogLevel::LEVEL_ERROR, L"WSARecv failed. Error Code:%d sessionID:%llu ip:%hs", errCode, session->sessionID, session->ip);
 				__debugbreak();
 			}
 			ReturnSession(session);
@@ -680,6 +732,7 @@ void CNetServer::SendPost(Session* session)
 				&& errCode != WSAECONNRESET 
 				&& errCode != WSAECONNABORTED)
 			{
+				_log.Log(LogLevel::LEVEL_ERROR, L"WSASend failed. Error Code:%d sessionID:%llu ip:%hs", errCode, session->sessionID, session->ip);
 				__debugbreak();
 			}
 			ReturnSession(session);
@@ -704,7 +757,15 @@ bool CNetServer::ParsePacket(Session* session, Packet*& packet)
 	if (header._byteCode != Packet::PACKET_CODE)
 	{
 		if (DisconnectSession(session))
+		{
 			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
+
+			char dump[Session::RECV_BUFFER_SIZE];
+			int dumpLen = session->recvBuffer.Peek(dump, useSize);
+			_log.LogHex(LogLevel::LEVEL_DEBUG, (BYTE*)dump, dumpLen,
+				L"Bad packet code:0x%02X sessionID:%llu ip:%hs", 
+				header._byteCode, session->sessionID, session->ip);
+		}
 		return false;
 	}
 
@@ -712,7 +773,15 @@ bool CNetServer::ParsePacket(Session* session, Packet*& packet)
 	if (header._len > Packet::eBUFFER_DEFAULT)
 	{
 		if (DisconnectSession(session))
+		{
 			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
+
+			char dump[Session::RECV_BUFFER_SIZE];
+			int dumpLen = session->recvBuffer.Peek(dump, useSize);
+			_log.LogHex(LogLevel::LEVEL_DEBUG, (BYTE*)dump, dumpLen,
+				L"Bad packet length:%u (max:%d) sessionID:%llu ip:%hs",
+				header._len, Packet::eBUFFER_DEFAULT, session->sessionID, session->ip);
+		}
 		return false;
 	}
 
@@ -728,7 +797,12 @@ bool CNetServer::ParsePacket(Session* session, Packet*& packet)
 	if (recvPacket->Decode() == false)
 	{
 		if (DisconnectSession(session))
+		{
 			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CHECKSUM]);
+
+			_log.LogHex(LogLevel::LEVEL_DEBUG, (BYTE*)recvPacket->GetBufferPtr(), (int)(sizeof(header) + header._len),
+				L"Bad checksum. sessionID:%llu ip:%hs", session->sessionID, session->ip);
+		}
 		Packet::Free(recvPacket);
 		return false;
 	}

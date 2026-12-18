@@ -1,8 +1,11 @@
 ﻿#include "DBConnection.h"
+#include "Logger.h"
 #include <stdio.h>
 #include <cstdarg>
 
 #pragma comment(lib, "libmysql.lib")
+
+static Logger s_log(L"DB");
 
 namespace 
 {
@@ -28,7 +31,7 @@ bool DBConnection::Connect(const char* host, const char* user, const char* passw
 
 	if (mysql_init(&_mysql) == nullptr)
 	{
-		printf("[DB] mysql_init failed\n");
+		s_log.Log(LogLevel::LEVEL_ERROR, L"mysql_init failed");
 		return false;
 	}
 
@@ -39,11 +42,15 @@ bool DBConnection::Connect(const char* host, const char* user, const char* passw
 
 	if (mysql_real_connect(&_mysql, host, user, passwd, db, port, nullptr, CLIENT_MULTI_STATEMENTS) == nullptr)
 	{
-		printf("[DB] connect error %u: %s\n", mysql_errno(&_mysql), mysql_error(&_mysql));
+		s_log.Log(LogLevel::LEVEL_ERROR, 
+			L"connect failed. host:%hs port:%u db:%hs Error Code:%u %hs",
+			host, port, db, mysql_errno(&_mysql), mysql_error(&_mysql));
 		mysql_close(&_mysql);
 		return false;
 	}
 
+	s_log.Log(LogLevel::LEVEL_SYSTEM, L"DB Connected. host:%hs port:%u db:%hs thread:%u",
+		host, port, db, GetCurrentThreadId());
 	_connected = true;
 	return true;
 }
@@ -66,13 +73,13 @@ bool DBConnection::Query(const char* format, ...)
 
 	if (len < 0 || len >= static_cast<int>(sizeof(_query)))
 	{
-		printf("[DB] query too long");
+		s_log.Log(LogLevel::LEVEL_ERROR, L"query too long. format:%hs", format);
 		return false;
 	}
 
 	if (mysql_real_query(&_mysql, _query, static_cast<unsigned long>(len)) != 0)
 	{
-		printf("[DB] query error %u: %s\n  SQL: %s\n", mysql_errno(&_mysql), mysql_error(&_mysql), _query);
+		s_log.Log(LogLevel::LEVEL_ERROR, L"query failed. Error Code:%u %hs SQL:%hs", mysql_errno(&_mysql), mysql_error(&_mysql), _query);
 		return false;
 	}
 
@@ -103,7 +110,8 @@ bool DBConnection::FlushResults()
 
 		if (status > 0)	// >0: 에러
 		{
-			printf("[DB] multi query error %u: %s\n  SQL: %s\n", mysql_errno(&_mysql), mysql_error(&_mysql), _query);
+			s_log.Log(LogLevel::LEVEL_ERROR, L"multi query failed. Error Code:%u %hs SQL:%hs",
+				mysql_errno(&_mysql), mysql_error(&_mysql), _query);
 			return false;
 		}
 
@@ -116,7 +124,15 @@ bool DBConnection::FlushResults()
 bool DBConnection::Begin() { return Query("START TRANSACTION"); }
 bool DBConnection::Commit() { return mysql_commit(&_mysql) == 0; }
 bool DBConnection::Rollback() { return mysql_rollback(&_mysql) == 0; }
-bool DBConnection::Ping() { return mysql_ping(&_mysql) == 0; }
+bool DBConnection::Ping() 
+{ 
+	if (mysql_ping(&_mysql) == 0)
+		return true;
+
+	s_log.Log(LogLevel::LEVEL_SYSTEM, L"ping failed. Error Code:%u %hs thread:%u",
+		mysql_errno(&_mysql), mysql_error(&_mysql), GetCurrentThreadId());
+	return false;
+}
 
 uint64_t DBConnection::AffectedRows() { return mysql_affected_rows(&_mysql); }
 unsigned int DBConnection::ErrorNo() { return mysql_errno(&_mysql); }

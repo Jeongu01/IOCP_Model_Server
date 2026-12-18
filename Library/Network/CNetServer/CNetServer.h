@@ -7,6 +7,7 @@
 #include <vector>
 #include "LockFreeStack.h"
 #include "Session.h"
+#include "Logger.h"
 
 class CNetServer
 {
@@ -125,6 +126,8 @@ private:
 	DWORD64 _sessionIDGenerator;
 
 	std::vector<CGroup*> _groups;
+
+	Logger _log;
 
 	// 설정 옵션 보관
 	DWORD _maxSessionCount;
