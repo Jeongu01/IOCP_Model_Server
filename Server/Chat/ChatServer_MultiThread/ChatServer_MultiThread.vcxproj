@@ -151,6 +151,7 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\Library\Common\CrashDump.cpp" />
+    <ClCompile Include="..\..\..\Library\Common\Logger.cpp" />
     <ClCompile Include="..\..\..\Library\Common\PacketBuffer.cpp" />
     <ClCompile Include="..\..\..\Library\Common\Profiler.cpp" />
     <ClCompile Include="..\..\..\Library\Common\RingBuffer.cpp" />
@@ -167,6 +168,7 @@ xcopy /Y /D "$(ProjectDir)..\..\..\ThirdParty\mysql\bin\*.dll" "$(TargetDir)"</C
     <ClInclude Include="..\..\..\Library\Common\LockFreeMemoryPoolTLS.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeQueue.h" />
     <ClInclude Include="..\..\..\Library\Common\LockFreeStack.h" />
+    <ClInclude Include="..\..\..\Library\Common\Logger.h" />
     <ClInclude Include="..\..\..\Library\Common\PacketBuffer.h" />
     <ClInclude Include="..\..\..\Library\Common\Profiler.h" />
     <ClInclude Include="..\..\..\Library\Common\RingBuffer.h" />

@@ -45,6 +45,9 @@
     <ClCompile Include="..\..\..\Library\Network\CNetServer\CGroup.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\Library\Common\Logger.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ChatServer.h">
@@ -105,6 +108,9 @@
       <Filter>소스 파일</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CGroup.h">
+      <Filter>소스 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Library\Common\Logger.h">
       <Filter>소스 파일</Filter>
     </ClInclude>
   </ItemGroup>
