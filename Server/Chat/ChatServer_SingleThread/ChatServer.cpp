@@ -1,5 +1,6 @@
 ﻿#include "ChatServer.h"
 #include <process.h>
+#include "Profiler.h"
 
 bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
 {
@@ -168,21 +169,33 @@ void ChatServer::PacketProc(DWORD64 sessionID, Packet* packet)
 	switch (type)
 	{
 	case en_PACKET_CS_CHAT_REQ_LOGIN:
+	{
+		PRO_SCOPE(L"Contents - Login");
 		_updateCount[UpdateType::UPDATE_LOGIN]++;
 		PacketProcLogin(player, packet);
 		break;
+	}
 	case en_PACKET_CS_CHAT_REQ_SECTOR_MOVE:
+	{
+		PRO_SCOPE(L"Contents - Sector Move");
 		_updateCount[UpdateType::UPDATE_SECTOR_MOVE]++;
 		PacketProcSectorMove(player, packet);
 		break;
+	}
 	case en_PACKET_CS_CHAT_REQ_MESSAGE:
+	{
+		PRO_SCOPE(L"Contents - Message");
 		_updateCount[UpdateType::UPDATE_MESSAGE]++;
 		PacketProcMessage(player, packet);
 		break;
+	}
 	case en_PACKET_CS_CHAT_REQ_HEARTBEAT:
+	{
+		PRO_SCOPE(L"Contents - Heartbeat");
 		_updateCount[UpdateType::UPDATE_HEARTBEAT]++;
 		PacketProcHeartbeat(player, packet);
 		break;
+	}
 	default:
 		DisconnectPlayer(player, DisconnectType::DISCONN_UNKNOWN_TYPE);
 		break;
@@ -348,13 +361,16 @@ void ChatServer::PacketProcMessage(Player* player, Packet* packet)
 	int endX = (player->sectorX == SECTOR_MAX_X - 1) ? player->sectorX : player->sectorX + 1;
 	int endY = (player->sectorY == SECTOR_MAX_Y - 1) ? player->sectorY : player->sectorY + 1;
 
-	for (int y = beginY; y <= endY; y++)
 	{
-		for (int x = beginX; x <= endX; x++)
+		PRO_SCOPE(L"Contents - msg broadcast");
+		for (int y = beginY; y <= endY; y++)
 		{
-			for (Player* target : _sectors[y][x])
+			for (int x = beginX; x <= endX; x++)
 			{
-				SendPacket(target->sessionId, resPacket);
+				for (Player* target : _sectors[y][x])
+				{
+					SendPacket(target->sessionId, resPacket);
+				}
 			}
 		}
 	}
@@ -398,23 +414,33 @@ void ChatServer::PushJob(Job::Type type, DWORD64 sessionID, Packet* packet)
 
 void ChatServer::HandleJob(Job* job)
 {
+	PRO_SCOPE(L"Contents - HandleJob");
 	_updateTotal++;
 
 	switch (job->type)
 	{
 	case Job::ACCEPT:
+	{
+		PRO_SCOPE(L"Contents - Job Accept");
 		ProcessAccept(job->sessionID);
 		break;
+	}
 	case Job::RELEASE:
+	{
+		PRO_SCOPE(L"Contents - Job Release");
 		ProcessRelease(job->sessionID);
 		break;
+	}
 	case Job::RECV:
 		PacketProc(job->sessionID, job->packet);
 		Packet::Free(job->packet);
 		break;
 	case Job::TIMEOUT:
+	{
+		PRO_SCOPE(L"Contents - Timeout");
 		ProcessTimeout();
 		break;
+	}
 	default:
 		__debugbreak();
 		break;

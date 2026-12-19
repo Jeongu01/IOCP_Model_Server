@@ -2,6 +2,7 @@
 #include "CNetServer.h"
 #include <process.h>
 #include "Utils.h"
+#include "Profiler.h"
 
 #pragma comment(lib, "winmm")
 
@@ -406,23 +407,35 @@ void CNetServer::WorkerThreadMain()
 			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
 				ReturnSession(session);
 			else
+			{
+				PRO_SCOPE(L"Worker - RecvProc");
 				RecvProc(session, cbTransferred);
+			}
 			break;
 		case CompletionType::SEND:
 			session = CONTAINING_RECORD(overlapped, Session, sendOverlapped);
 			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
 				ReturnSession(session);
 			else
+			{
+				PRO_SCOPE(L"Worker - SendProc");
 				SendProc(session, cbTransferred);
+			}
 			break;
 		case CompletionType::SEND_REQ:
+		{
+			PRO_SCOPE(L"Worker - SendReq");
 			session = (Session*)CompletionKey;
 			SendPost(session);
 			ReturnSession(session);
 			break;
+		}
 		case CompletionType::GROUP_EXEC:
+		{
+			PRO_SCOPE(L"Worker - GroupProc");
 			GroupProc((CGroup*)CompletionKey);
 			break;
+		}
 		default:
 			_log.Log(LogLevel::LEVEL_ERROR, L"Unknown completion type:%d", (int)overlapped->type);
 			__debugbreak();
@@ -604,7 +617,10 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 		{
 			// 그룹 이동 발생 시 이후 패킷 폐기
 			if (session->targetGroup == nullptr)
+			{
+				PRO_SCOPE(L"None Group - OnRecv");
 				OnRecv(session->sessionID, packet);
+			}
 			Packet::Free(packet);
 			recvCount++;
 		}
