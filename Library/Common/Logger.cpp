@@ -2,6 +2,7 @@
 #include "CrashDump.h"
 #include <stdio.h>
 #include <wchar.h>
+#include "Utils.h"
 
 WCHAR Logger::s_dir[MAX_PATH];
 LogLevel Logger::s_level = LogLevel::LEVEL_DEBUG;
@@ -63,20 +64,12 @@ void Logger::LogHex(LogLevel level, const BYTE* data, int len, const WCHAR* form
 
 void Logger::SetDirectory()
 {
-	// 프로세스 이름 얻기
-	WCHAR exePath[MAX_PATH];
-	GetModuleFileNameW(NULL, exePath, MAX_PATH);
+	if (MakeOutputDir(L"Log", s_dir) == false)
+		jeongu::CrashDump::Crash();
 
-	WCHAR* slash = wcsrchr(exePath, L'\\');
-	*slash = L'\0';
-	WCHAR* exeName = slash + 1;
-
-	WCHAR* ext = wcsrchr(exeName, L'.');
-	if (ext != nullptr)
-		*ext = L'\0';
-
-	swprintf_s(s_dir, MAX_PATH, L"%s\\%s_Log", exePath, exeName);
-	if (CreateDirectoryW(s_dir, nullptr) == FALSE && GetLastError() != ERROR_ALREADY_EXISTS)
+	// 파일 경로가 MAX_PATH 안에 들어가는지 검사
+	const int MAX_FILE_NAME_LEN = 11 + (MAX_NAME_LEN - 1);	// YYYYMM_이름.txt
+	if (wcslen(s_dir) + MAX_FILE_NAME_LEN >= MAX_PATH)
 		jeongu::CrashDump::Crash();
 
 	// 콘솔 창 클릭 시 출력이 멈춰 로그를 찍던 워커가 블록되는 것을 막음
@@ -111,7 +104,7 @@ void Logger::Write(LogLevel level, const WCHAR* body, const char* hex)
 
 		WCHAR filePath[MAX_PATH + MAX_NAME_LEN + 16];
 		swprintf_s(filePath, sizeof(filePath) / sizeof(filePath[0]),
-			L"%s\\%04d%02d_%s.txt", s_dir, st.wYear, st.wMonth, _name);
+			L"%s%04d%02d_%s.txt", s_dir, st.wYear, st.wMonth, _name);
 
 		FILE* fp = nullptr;
 		_wfopen_s(&fp, filePath, L"ab");
