@@ -1,7 +1,7 @@
 ﻿#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "CNetServer.h"
 #include <process.h>
-#include "TimeUtils.h"
+#include "Utils.h"
 
 #pragma comment(lib, "winmm")
 

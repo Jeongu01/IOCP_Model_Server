@@ -145,7 +145,7 @@
     <ClInclude Include="..\..\..\Library\Common\PerformanceMonitor.h" />
     <ClInclude Include="..\..\..\Library\Common\Profiler.h" />
     <ClInclude Include="..\..\..\Library\Common\RingBuffer.h" />
-    <ClInclude Include="..\..\..\Library\Common\TimeUtils.h" />
+    <ClInclude Include="..\..\..\Library\Common\Utils.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CGroup.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\CNetServer.h" />
     <ClInclude Include="..\..\..\Library\Network\CNetServer\Session.h" />

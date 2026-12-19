@@ -1,7 +1,7 @@
 ﻿#include "CGroup.h"
 #include "CNetServer.h"
 #include <algorithm>
-#include "TimeUtils.h"
+#include "Utils.h"
 
 CGroup::CGroup()
 	: _server(nullptr), _state(STATE_IDLE), _frameInterval(0), 
