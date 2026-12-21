@@ -63,7 +63,7 @@ bool LanClient::Start(IocpCore& iocp, const CHAR* ip, USHORT port, BOOL nagle)
 	_bindAddr.sin_port = 0;
 
 	_serverAddr.sin_family = AF_INET;
-	_serverAddr.sin_addr.s_addr = serverAddr;
+	_serverAddr.sin_addr.s_addr = inet_addr(ip);
 	_serverAddr.sin_port = htons(port);
 
 	strncpy_s(_serverIP, ip, _TRUNCATE);
