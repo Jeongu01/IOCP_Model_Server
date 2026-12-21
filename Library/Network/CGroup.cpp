@@ -5,8 +5,8 @@
 #include "NetSession.h"
 
 CGroup::CGroup()
-	: _server(nullptr), _state(STATE_IDLE), _frameInterval(0), 
-	_nextFrameTick(0), _lastUpdateTick(0)
+	: _server(nullptr), _state(STATE_IDLE), _groupExecOverlapped(NetCompletionType::GROUP_EXEC),
+	_frameInterval(0), _nextFrameTick(0), _lastUpdateTick(0)
 {
 
 }

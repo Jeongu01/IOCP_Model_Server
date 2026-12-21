@@ -3,6 +3,7 @@
 #include "LockFreeQueue.h"
 #include <vector>
 #include "PacketBuffer.h"
+#include "NetOverlapped.h"
 
 class CNetServer;
 struct NetSession;
@@ -60,6 +61,8 @@ private:
 	std::vector<NetSession*> _members;
 	std::vector<NetSession*> _moveMembers;
 	std::vector<NetSession*> _releaseMembers;
+
+	NetOverlapped _groupExecOverlapped;
 
 	// 프레임 관리
 	DWORD _frameInterval;
