@@ -115,7 +115,7 @@ void CNetServer::Stop()
 		return;
 
 	_isRunning = false;
-	_log.Log(LogLevel::LEVEL_SYSTEM, L"Stop Begin.");
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"NetServer Stop Begin.");
 
 	// 리슨 소켓 닫기
 	if (_listenSock != INVALID_SOCKET)
@@ -171,7 +171,7 @@ void CNetServer::Stop()
 	_iocp = nullptr;
 
 	WSACleanup();
-	_log.Log(LogLevel::LEVEL_SYSTEM, L"Stop End.");
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"NetServer Stop End.");
 }
 
 int CNetServer::GetSessionCount()
@@ -359,7 +359,7 @@ void CNetServer::OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD e
 			ReturnSession(session);
 		else
 		{
-			PRO_SCOPE(L"Worker - RecvProc");
+			PRO_SCOPE(L"NetServer - RecvProc");
 			RecvProc(session, transferred);
 		}
 		break;
@@ -369,13 +369,13 @@ void CNetServer::OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD e
 			ReturnSession(session);
 		else
 		{
-			PRO_SCOPE(L"Worker - SendProc");
+			PRO_SCOPE(L"NetServer - SendProc");
 			SendProc(session, transferred);
 		}
 		break;
 	case NetCompletionType::SEND_REQ:
 	{
-		PRO_SCOPE(L"Worker - SendReq");
+		PRO_SCOPE(L"NetServer - SendReq");
 		session = CONTAINING_RECORD(netOverlapped, NetSession, sendReqOverlapped);
 		SendPost(session);
 		ReturnSession(session);	// SendPacket에서 쥔 참조 반납
@@ -383,7 +383,7 @@ void CNetServer::OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD e
 	}
 	case NetCompletionType::GROUP_EXEC:
 	{
-		PRO_SCOPE(L"Worker - GroupProc");
+		PRO_SCOPE(L"NetServer - GroupProc");
 		GroupProc(CONTAINING_RECORD(netOverlapped, CGroup, _groupExecOverlapped));
 		break;
 	}
