@@ -64,7 +64,7 @@ public:
 	 */
 	bool MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller = NONE_GROUP);
 
-	virtual bool OnConnectionRequest(char* ip, SHORT port) = 0; // accept 직후 호출
+	virtual bool OnConnectionRequest(char* ip, USHORT port) = 0; // accept 직후 호출
 	virtual void OnAccept(DWORD64 sessionID) = 0; // (Client 정보 / SessionID / 기타등등) = 0; // Accept 후 접속처리 완료 후 호출
 	virtual void OnRelease(DWORD64 sessionID) = 0; // Release 후 호출
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) = 0; // 패킷 수신 완료 후 호출

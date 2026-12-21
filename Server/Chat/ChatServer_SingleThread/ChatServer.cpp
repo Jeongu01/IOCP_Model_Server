@@ -72,7 +72,7 @@ void ChatServer::TimerThreadMain()
 }
 
 // 가상함수 오버라이딩
-bool ChatServer::OnConnectionRequest(char* ip, SHORT port)
+bool ChatServer::OnConnectionRequest(char* ip, USHORT port)
 {
 	return true;
 }

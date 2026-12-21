@@ -85,7 +85,7 @@ private:
 	void TimerThreadMain();
 
 	// 가상함수 오버라이딩
-	virtual bool OnConnectionRequest(char* ip, SHORT port) override;
+	virtual bool OnConnectionRequest(char* ip, USHORT port) override;
 	virtual void OnAccept(DWORD64 sessionID) override;
 	virtual void OnRelease(DWORD64 sessionID) override;
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) override;
