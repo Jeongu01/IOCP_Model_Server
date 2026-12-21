@@ -36,7 +36,7 @@ protected:
 	static constexpr unsigned char PACKET_CODE = 0x77;
 	static constexpr unsigned char FIXED_KEY = 0x32;
 
-	friend class CLanServer;
+	friend class LanServer;
 	friend class CNetServer;
 	friend class LanClient;
 
