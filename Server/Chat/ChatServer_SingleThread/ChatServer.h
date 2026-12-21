@@ -16,7 +16,7 @@
 class ChatServer : public CNetServer
 {
 public:
-	bool Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount);
+	bool Start(IocpCore& iocp, const CHAR* ip, SHORT port, BOOL nagle, DWORD maxSessionCount);
 	void Stop();
 
 	enum UpdateType

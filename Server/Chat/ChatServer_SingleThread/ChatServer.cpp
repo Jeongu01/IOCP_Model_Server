@@ -2,14 +2,14 @@
 #include <process.h>
 #include "Profiler.h"
 
-bool ChatServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
+bool ChatServer::Start(IocpCore& iocp, const CHAR* ip, SHORT port, BOOL nagle, DWORD maxSessionCount)
 {
 	_jobEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
 	_isRunning = true;
 	_contentsThread = (HANDLE)_beginthreadex(NULL, 0, ContentsThread, this, 0, NULL);
 	_timerThread = (HANDLE)_beginthreadex(NULL, 0, TimerThread, this, 0, NULL);
 
-	return CNetServer::Start(ip, port, workerCount, activeCount, nagle, maxSessionCount);
+	return CNetServer::Start(iocp, ip, port, nagle, maxSessionCount);
 }
 
 void ChatServer::Stop()

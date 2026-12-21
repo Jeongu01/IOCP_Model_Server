@@ -3,14 +3,12 @@
 #include <process.h>
 #include "Utils.h"
 #include "Profiler.h"
+#include "CrashDump.h"
 
 #pragma comment(lib, "winmm")
 
-static MyOverlapped s_sendRequestedOverlapped(CompletionType::SEND_REQ);
-static MyOverlapped s_groupExecOverlapped(CompletionType::GROUP_EXEC);
-
 CNetServer::CNetServer() :
-	_hcp(NULL), _listenSock(INVALID_SOCKET), _isRunning(false), 
+	_iocp(nullptr), _listenSock(INVALID_SOCKET), _isRunning(false), 
 	_acceptThread(NULL), _frameThread(NULL),
 	_sessions(nullptr), _sessionCount(0), _sessionIDGenerator(0), 
 	_maxSessionCount(0), _nagle(TRUE),_acceptTotal(0), _recvMessageTotal(0), 
@@ -23,17 +21,24 @@ CNetServer::~CNetServer()
 	if (_isRunning)
 	{
 		_log.Log(LogLevel::LEVEL_ERROR, L"~CNetServer called while running");
-		__debugbreak();
+		jeongu::CrashDump::Crash();
 	}
 }
 
-bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
+bool CNetServer::Start(IocpCore& iocp, const CHAR* ip, SHORT port, BOOL nagle, DWORD maxSessionCount)
 {
 	if (maxSessionCount == 0 || maxSessionCount > NetSession::INDEX_MASK + 1)
 	{
 		_log.Log(LogLevel::LEVEL_ERROR, L"Start failed. Invalid maxSessionCount:%u", maxSessionCount);
 		return false;
 	}
+
+	if (iocp.IsRunning() == false)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Start failed. IocpCore not running");
+		return false;
+	}
+	_iocp = &iocp;
 
 	WSADATA wsa;
 	int  wsaErr = WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -45,14 +50,6 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 
 	_maxSessionCount = maxSessionCount;
 	_nagle = nagle;
-
-	// IOCP 생성
-	_hcp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, activeCount);
-	if (_hcp == NULL) 
-	{
-		_log.Log(LogLevel::LEVEL_ERROR, L"CreateIoCompletionPort failed. Error Code:%d", GetLastError());
-		return false;
-	}
 
 	// 리슨 소켓 생성
 	_listenSock = socket(AF_INET, SOCK_STREAM, 0);
@@ -97,18 +94,6 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 		return false;
 	}
 
-	// 워커 스레드 생성
-	for (unsigned int i = 0; i < workerCount; i++)
-	{
-		HANDLE hWorkerThread = (HANDLE)_beginthreadex(NULL, 0, WorkerThread, this, 0, NULL);
-		if (hWorkerThread == NULL) 
-		{
-			_log.Log(LogLevel::LEVEL_ERROR, L"Worker thread create failed. index:%d Error Code:%d", i, errno);
-			return false;
-		}
-		_threads.push_back(hWorkerThread);
-	}
-
 	// 프레임 스레드 생성
 	timeBeginPeriod(1);
 	_frameThread = (HANDLE)_beginthreadex(NULL, 0, FrameThread, this, 0, NULL);
@@ -119,8 +104,8 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 	}
 
 	_log.Log(LogLevel::LEVEL_SYSTEM, 
-		L"NetServer Start. ip:%hs port:%u worker:%u active:%u nagle:%d maxSession:%u group:%zu",
-		ip, (USHORT)port, workerCount, activeCount, nagle, maxSessionCount, _groups.size());
+		L"NetServer Start. ip:%hs port:%u nagle:%d maxSession:%u group:%zu",
+		ip, (USHORT)port, nagle, maxSessionCount, _groups.size());
 	return true;
 }
 
@@ -163,7 +148,7 @@ void CNetServer::Stop()
 	while (_sessionCount > 0)
 		Sleep(1);
 
-	// 워커 스레드 종료
+	// 그룹 종료 대기
 	bool isAllGroupIdle;
 	do
 	{
@@ -179,22 +164,11 @@ void CNetServer::Stop()
 		}
 	} while (!isAllGroupIdle);
 
-	for (int i = 0; i < _threads.size(); i++)
-		PostQueuedCompletionStatus(_hcp, 0, 0, 0);
-	WaitForMultipleObjects((DWORD)_threads.size(), _threads.data(), TRUE, INFINITE);
-	for (HANDLE hThread : _threads)
-		CloseHandle(hThread);
-	_threads.clear();
-
 	// 자원 정리
 	delete[] _sessions;
 	_sessions = nullptr;
 
-	if (_hcp != NULL)
-	{
-		CloseHandle(_hcp);
-		_hcp = NULL;
-	}
+	_iocp = nullptr;
 
 	WSACleanup();
 	_log.Log(LogLevel::LEVEL_SYSTEM, L"Stop End.");
@@ -229,11 +203,10 @@ bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 
 	if (InterlockedExchange(&session->isSending, TRUE) == FALSE)
 	{
-		if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)session, (LPOVERLAPPED)&s_sendRequestedOverlapped))
+		if (_iocp->Post(this, &session->sendReqOverlapped.overlapped, 0) == false)
 		{
-			DWORD errCode = GetLastError();
-			_log.Log(LogLevel::LEVEL_ERROR, L"PQCS(SEND_REQ) failed. Error Code:%d sessionID:%llu", errCode, sessionID);
-			__debugbreak();
+			_log.Log(LogLevel::LEVEL_ERROR, L"Post(SEND_REQ) failed. sessionID:%llu", sessionID);
+			jeongu::CrashDump::Crash();
 		}
 		return true;
 	}
@@ -248,7 +221,7 @@ void CNetServer::RegisterGroup(CGroup* group, DWORD frameInterval)
 	if (_isRunning)	// 동적 그룹 추가할 때 지우기
 	{
 		_log.Log(LogLevel::LEVEL_ERROR, L"RegisterGroup called whlile running");
-		__debugbreak();
+		jeongu::CrashDump::Crash();
 	}
 
 	group->_server = this;
@@ -312,13 +285,13 @@ void CNetServer::AcceptThreadMain()
 
 		// IP 및 포트 획득
 		char* ipStr = inet_ntoa(clientaddr.sin_addr);
-		SHORT port = ntohs(clientaddr.sin_port);
+		USHORT port = ntohs(clientaddr.sin_port);
 
 		// 빈 세션 index 획득. 없으면 최대 접속자 수 초과
 		DWORD index;
 		if (_indexStack.Pop(&index) == false)
 		{
-			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected. session full. ip:%hs port:%u", ipStr, (USHORT)port);
+			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected. session full. ip:%hs port:%u", ipStr, port);
 			closesocket(client_sock);
 			continue;
 		}
@@ -326,7 +299,7 @@ void CNetServer::AcceptThreadMain()
 		// IP 필터링
 		if (OnConnectionRequest(ipStr, port) == false)
 		{
-			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected by OnConnectionRequest. ip:%hs port:%u", ipStr, (USHORT)port);
+			_log.Log(LogLevel::LEVEL_DEBUG, L"accept rejected by OnConnectionRequest. ip:%hs port:%u", ipStr, port);
 			_indexStack.Push(index);
 			closesocket(client_sock);
 			continue;
@@ -357,7 +330,12 @@ void CNetServer::AcceptThreadMain()
 		InterlockedAnd(&session->ioCount, ~NetSession::RELEASE_FLAG);
 		InterlockedIncrement(&_sessionCount);
 
-		CreateIoCompletionPort((HANDLE)client_sock, _hcp, sessionID, 0);
+		if (_iocp->RegisterHandle((HANDLE)client_sock, this) == false)
+		{
+			_log.Log(LogLevel::LEVEL_ERROR, L"Register Handle failed. sessionID:%llu ip:%hs port:%u",
+				sessionID, ipStr, port);
+			jeongu::CrashDump::Crash();
+		}
 
 		OnAccept(sessionID);
 
@@ -368,79 +346,51 @@ void CNetServer::AcceptThreadMain()
 	}
 }
 
-unsigned int __stdcall CNetServer::WorkerThread(LPVOID arg)
+void CNetServer::OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD error)
 {
-	CNetServer* server = (CNetServer*)arg;
-	server->WorkerThreadMain();
-	return 0;
-}
+	NetOverlapped* netOverlapped = (NetOverlapped*)overlapped;
+	NetSession* session;
 
-void CNetServer::WorkerThreadMain()
-{
-	int retval;
-
-	while (1)
+	switch (netOverlapped->type)
 	{
-		DWORD cbTransferred = -1;
-		DWORD64 CompletionKey = -1;
-		MyOverlapped* overlapped;
-		retval = GetQueuedCompletionStatus(_hcp, &cbTransferred, (PULONG_PTR)&CompletionKey, (LPOVERLAPPED*)&overlapped, INFINITE);
-
-		// 종료 처리
-		if (cbTransferred == 0 && CompletionKey == 0 && overlapped == 0)
-		{
-			break;
-		}
-
-		if (overlapped == NULL)
-		{
-			_log.Log(LogLevel::LEVEL_ERROR, L"GQCS failed. Error Code:%d", GetLastError());
-			__debugbreak();
-			continue;
-		}
-
-		Session* session;
-		switch (overlapped->type)
-		{
-		case CompletionType::RECV:
-			session = CONTAINING_RECORD(overlapped, Session, recvOverlapped);
-			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
-				ReturnSession(session);
-			else
-			{
-				PRO_SCOPE(L"Worker - RecvProc");
-				RecvProc(session, cbTransferred);
-			}
-			break;
-		case CompletionType::SEND:
-			session = CONTAINING_RECORD(overlapped, Session, sendOverlapped);
-			if (retval == FALSE || cbTransferred == 0)	// 에러 및 끊김 처리
-				ReturnSession(session);
-			else
-			{
-				PRO_SCOPE(L"Worker - SendProc");
-				SendProc(session, cbTransferred);
-			}
-			break;
-		case CompletionType::SEND_REQ:
-		{
-			PRO_SCOPE(L"Worker - SendReq");
-			session = (Session*)CompletionKey;
-			SendPost(session);
+	case NetCompletionType::RECV:
+		session = CONTAINING_RECORD(netOverlapped, NetSession, recvOverlapped);
+		if (error != 0 || transferred == 0)	// 에러 및 끊김 처리
 			ReturnSession(session);
-			break;
-		}
-		case CompletionType::GROUP_EXEC:
+		else
 		{
-			PRO_SCOPE(L"Worker - GroupProc");
-			GroupProc((CGroup*)CompletionKey);
-			break;
+			PRO_SCOPE(L"Worker - RecvProc");
+			RecvProc(session, transferred);
 		}
-		default:
-			_log.Log(LogLevel::LEVEL_ERROR, L"Unknown completion type:%d", (int)overlapped->type);
-			__debugbreak();
-			break;
+		break;
+	case NetCompletionType::SEND:
+		session = CONTAINING_RECORD(netOverlapped, NetSession, sendOverlapped);
+		if (error != 0 || transferred == 0)	// 에러 및 끊김 처리
+			ReturnSession(session);
+		else
+		{
+			PRO_SCOPE(L"Worker - SendProc");
+			SendProc(session, transferred);
 		}
+		break;
+	case NetCompletionType::SEND_REQ:
+	{
+		PRO_SCOPE(L"Worker - SendReq");
+		session = CONTAINING_RECORD(netOverlapped, NetSession, sendReqOverlapped);
+		SendPost(session);
+		ReturnSession(session);	// SendPacket에서 쥔 참조 반납
+		break;
+	}
+	case NetCompletionType::GROUP_EXEC:
+	{
+		PRO_SCOPE(L"Worker - GroupProc");
+		GroupProc(CONTAINING_RECORD(netOverlapped, CGroup, _groupExecOverlapped));
+		break;
+	}
+	default:
+		_log.Log(LogLevel::LEVEL_ERROR, L"Unknown completion type:%d", (int)netOverlapped->type);
+		jeongu::CrashDump::Crash();
+		break;
 	}
 }
 
@@ -554,11 +504,10 @@ void CNetServer::RequestGroupExec(CGroup* group)
 	if (0 != (oldState & (CGroup::STATE_PENDING | CGroup::STATE_RUNNING)))
 		return;
 
-	if (FALSE == PostQueuedCompletionStatus(_hcp, 0, (ULONG_PTR)group, (LPOVERLAPPED)&s_groupExecOverlapped))
+	if (_iocp->Post(this, &group->_groupExecOverlapped.overlapped, 0) == false)
 	{
-		DWORD errCode = GetLastError();
-		_log.Log(LogLevel::LEVEL_ERROR, L"PQCS(GROUP_EXEC) failed. Error Code:%d", errCode);
-		__debugbreak();
+		_log.Log(LogLevel::LEVEL_ERROR, L"Post(GROUP_EXEC) failed.");
+		jeongu::CrashDump::Crash();
 	}
 }
 
@@ -693,7 +642,7 @@ void CNetServer::RecvPost(NetSession* session)
 				&& errCode != WSAECONNRESET)
 			{
 				_log.Log(LogLevel::LEVEL_ERROR, L"WSARecv failed. Error Code:%d sessionID:%llu ip:%hs", errCode, session->sessionID, session->ip);
-				__debugbreak();
+				jeongu::CrashDump::Crash();
 			}
 			ReturnSession(session);
 			return;
@@ -749,7 +698,7 @@ void CNetServer::SendPost(NetSession* session)
 				&& errCode != WSAECONNABORTED)
 			{
 				_log.Log(LogLevel::LEVEL_ERROR, L"WSASend failed. Error Code:%d sessionID:%llu ip:%hs", errCode, session->sessionID, session->ip);
-				__debugbreak();
+				jeongu::CrashDump::Crash();
 			}
 			ReturnSession(session);
 			return;

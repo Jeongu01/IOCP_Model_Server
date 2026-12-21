@@ -8,8 +8,9 @@
 #include "LockFreeStack.h"
 #include "NetSession.h"
 #include "Logger.h"
+#include "IocpCore.h"
 
-class CNetServer
+class CNetServer : private IIocpHandler
 {
 public:
 	CNetServer();
@@ -17,10 +18,10 @@ public:
 
 	/**
 	 * @brief 서버 시작
-	 * @param (ip)오픈IP (port)포트 (worketCount)워커스레드 생성수 (activeCount)워커스레드 러닝수 (nagle)나글옵션 (maxSessionCount)최대접속자 수
+	 * @param (iocp)실행 중인 IocpCore (ip)오픈IP (port)포트 (nagle)나글옵션 (maxSessionCount)최대접속자 수
 	 * @return (bool)성공 여부
 	 */
-	bool Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount);
+	bool Start(IocpCore& iocp, const CHAR* ip, SHORT port, BOOL nagle, DWORD maxSessionCount);
 	void Stop();
 
 	/**
@@ -83,12 +84,13 @@ public:
 private:
 	// 스레드 진입점
 	static unsigned int WINAPI AcceptThread(LPVOID arg);
-	static unsigned int WINAPI WorkerThread(LPVOID arg);
 	static unsigned int WINAPI FrameThread(LPVOID arg);
 
 	void AcceptThreadMain();
-	void WorkerThreadMain();
 	void FrameThreadMain();
+
+	// IIocpHandler
+	virtual void OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD error) override;
 
 	// 세션
 	NetSession* AcquireSession(DWORD64 sessionID);
@@ -112,10 +114,9 @@ private:
 	bool ParsePacket(NetSession* session, Packet*& packet);
 
 private:
-	HANDLE _hcp;
+	IocpCore* _iocp;
 	SOCKET _listenSock;
 	volatile bool _isRunning;
-	std::vector<HANDLE> _threads;
 
 	HANDLE _acceptThread;
 	HANDLE _frameThread;
