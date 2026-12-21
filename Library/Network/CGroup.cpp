@@ -2,6 +2,7 @@
 #include "CNetServer.h"
 #include <algorithm>
 #include "Utils.h"
+#include "NetSession.h"
 
 CGroup::CGroup()
 	: _server(nullptr), _state(STATE_IDLE), _frameInterval(0), 
@@ -36,7 +37,7 @@ void CGroup::Run()
 
 void CGroup::ProcessEnters()
 {
-	Session* session;
+	NetSession* session;
 	while (_enterQ.Dequeue(session))
 	{
 		AddMember(session);
@@ -50,7 +51,7 @@ void CGroup::ProcessMembers()
 	int size = (int)_members.size();
 	while (i < size)
 	{
-		Session* session = _members[i];
+		NetSession* session = _members[i];
 
 		// 세션 릴리즈
 		if (session->releasing && session->targetGroup == nullptr)
@@ -88,7 +89,7 @@ void CGroup::ProcessMoves()
 {
 	for (int i = 0; i < _moveMembers.size(); i++)
 	{
-		Session* session = _moveMembers[i];
+		NetSession* session = _moveMembers[i];
 		if (session->targetGroup == nullptr)
 			__debugbreak();
 
@@ -100,13 +101,13 @@ void CGroup::ProcessMoves()
 	}
 }
 
-void CGroup::AddMember(Session* session)
+void CGroup::AddMember(NetSession* session)
 {
 	session->groupIndex = (int)_members.size();
 	_members.push_back(session);
 }
 
-void CGroup::RemoveMember(Session* session)
+void CGroup::RemoveMember(NetSession* session)
 {
 	int index = session->groupIndex;
 	if (index != _members.size() - 1)
@@ -119,7 +120,7 @@ void CGroup::RemoveMember(Session* session)
 	session->groupIndex = -1;
 }
 
-void CGroup::ReleaseMember(Session* session)
+void CGroup::ReleaseMember(NetSession* session)
 {
 	DrainRecvQ(session, true);
 
@@ -131,7 +132,7 @@ void CGroup::ReleaseMember(Session* session)
 }
 
 // recvQ를 끝까지 비움
-void CGroup::DrainRecvQ(Session* session, bool callOnRecv)
+void CGroup::DrainRecvQ(NetSession* session, bool callOnRecv)
 {
 	Packet* packet;
 	while (session->recvQ.Dequeue(packet))
