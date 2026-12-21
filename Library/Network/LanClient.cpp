@@ -2,7 +2,6 @@
 #include "LanClient.h"
 #include "Profiler.h"
 #include "CrashDump.h"
-#include "Logger.h"
 
 LanClient::LanClient() :
 	_iocp(nullptr), _connectEx(nullptr), _connectState(STATE_DISCONNECTED), _isRunning(false), 
@@ -30,14 +29,6 @@ bool LanClient::Start(IocpCore& iocp, const CHAR* ip, USHORT port, BOOL nagle)
 		return false;
 	}
 	_iocp = &iocp;
-
-	// 주소 검사
-	ULONG serverAddr = inet_addr(ip);
-	if (serverAddr == INADDR_NONE)
-	{
-		_log.Log(LogLevel::LEVEL_ERROR, L"Start failed. Invalid server IP:%hs", ip);
-		return false;
-	}
 
 	WSADATA wsa;
 	int  wsaErr = WSAStartup(MAKEWORD(2, 2), &wsa);
