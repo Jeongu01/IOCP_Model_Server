@@ -10,9 +10,9 @@
 CNetServer::CNetServer() :
 	_iocp(nullptr), _listenSock(INVALID_SOCKET), _isRunning(false), 
 	_acceptThread(NULL), _frameThread(NULL),
-	_sessions(nullptr), _sessionCount(0), _sessionIDGenerator(0), 
+	_sessions(nullptr), _sessionCount(0), _sessionIDGenerator(0), _log(L"NetServer"),
 	_maxSessionCount(0), _nagle(TRUE),_acceptTotal(0), _recvMessageTotal(0), 
-	_sendMessageTotal(0), _WSARecvTotal(0), _WSASendTotal(0), _log(L"NetServer")
+	_sendMessageTotal(0), _WSARecvTotal(0), _WSASendTotal(0)
 {
 }
 
