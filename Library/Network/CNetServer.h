@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 #include "LockFreeStack.h"
-#include "Session.h"
+#include "NetSession.h"
 #include "Logger.h"
 
 class CNetServer
@@ -91,25 +91,25 @@ private:
 	void FrameThreadMain();
 
 	// 세션
-	Session* AcquireSession(DWORD64 sessionID);
-	void ReturnSession(Session* session);
-	void ReleaseSession(Session* session);
-	bool DisconnectSession(Session* session);
+	NetSession* AcquireSession(DWORD64 sessionID);
+	void ReturnSession(NetSession* session);
+	void ReleaseSession(NetSession* session);
+	bool DisconnectSession(NetSession* session);
 
 	// 그룹
 	void RequestGroupExec(CGroup* group);
 	void GroupProc(CGroup* group);
 
-	void EnterGroup(Session* session);
+	void EnterGroup(NetSession* session);
 
 	// 송수신
-	void RecvProc(Session* session, DWORD cbTransferred);
-	void SendProc(Session* session, DWORD cbTransferred);
+	void RecvProc(NetSession* session, DWORD cbTransferred);
+	void SendProc(NetSession* session, DWORD cbTransferred);
 
-	void RecvPost(Session* session);
-	void SendPost(Session* session);
+	void RecvPost(NetSession* session);
+	void SendPost(NetSession* session);
 
-	bool ParsePacket(Session* session, Packet*& packet);
+	bool ParsePacket(NetSession* session, Packet*& packet);
 
 private:
 	HANDLE _hcp;
@@ -120,7 +120,7 @@ private:
 	HANDLE _acceptThread;
 	HANDLE _frameThread;
 
-	Session* _sessions;
+	NetSession* _sessions;
 	LockFreeStack<DWORD> _indexStack;
 	volatile LONG _sessionCount;
 	DWORD64 _sessionIDGenerator;

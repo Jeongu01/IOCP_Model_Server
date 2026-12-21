@@ -6,29 +6,11 @@
 #include "LockFreeQueue.h"
 #include "CGroup.h"
 #include <cstddef>
-
-enum class CompletionType
-{
-	RECV,			// WSARecv 완료
-	SEND,			// WSASend 완료
-	SEND_REQ,		// PQCS : 송신 요청
-	GROUP_EXEC,		// PQCS : 그룹 실행 요청
-};
-
-struct MyOverlapped
-{
-	OVERLAPPED overlapped;
-	CompletionType type;
-
-	MyOverlapped(CompletionType type) : type(type)
-	{
-		ZeroMemory(&overlapped, sizeof(overlapped));
-	}
-};
+#include "NetOverlapped.h"
 
 #define INVALID_SESSION	0
 
-struct Session
+struct NetSession
 {
 	enum
 	{
@@ -48,8 +30,9 @@ struct Session
 	Packet* sendingPackets[MAX_SEND_PACKET];	// 송신 중인 패킷들. 정상 완료 시 전부 Free
 	int sendingCount;
 
-	MyOverlapped recvOverlapped;
-	MyOverlapped sendOverlapped;
+	NetOverlapped recvOverlapped;
+	NetOverlapped sendOverlapped;
+	NetOverlapped sendReqOverlapped;
 	char ip[16];
 	USHORT port;
 	LONG ioCount;
@@ -61,14 +44,15 @@ struct Session
 	CGroup* targetGroup;	// 이동할 그룹
 	int groupIndex;	// 소속 그룹의 세션 배열 내 인덱스
 
-	Session() :
+	NetSession() :
 		sock(INVALID_SOCKET),
 		sessionID(INVALID_SESSION),
 		recvBuffer(RECV_BUFFER_SIZE + 1),
 		sendingPackets(),
 		sendingCount(0),
-		recvOverlapped(CompletionType::RECV),
-		sendOverlapped(CompletionType::SEND),
+		recvOverlapped(NetCompletionType::RECV),
+		sendOverlapped(NetCompletionType::SEND),
+		sendReqOverlapped(NetCompletionType::SEND_REQ),
 		port(0),
 		ioCount(RELEASE_FLAG),
 		isSending(FALSE),
@@ -119,8 +103,8 @@ struct Session
 	}
 };
 
-static_assert(offsetof(Session, releasing) == offsetof(Session, group) + 8,
+static_assert(offsetof(NetSession, releasing) == offsetof(NetSession, group) + 8,
 	"CAS128: releasing은 group 바로 뒤에 있어야함");
 
-static_assert(offsetof(Session, group) % 16 == 0,
+static_assert(offsetof(NetSession, group) % 16 == 0,
 	"CAS128: group은 16바이트 경계에 있어야 함");

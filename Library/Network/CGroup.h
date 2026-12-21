@@ -5,7 +5,7 @@
 #include "PacketBuffer.h"
 
 class CNetServer;
-struct Session;
+struct NetSession;
 
 #define NONE_GROUP	0
 
@@ -40,11 +40,11 @@ private:
 	void ProcessMoves();
 
 	// 세션 관리
-	void AddMember(Session* session);
-	void RemoveMember(Session* session);
-	void ReleaseMember(Session* session);
+	void AddMember(NetSession* session);
+	void RemoveMember(NetSession* session);
+	void ReleaseMember(NetSession* session);
 
-	void DrainRecvQ(Session* session, bool callOnRecv);
+	void DrainRecvQ(NetSession* session, bool callOnRecv);
 
 private:
 	static const LONG STATE_IDLE	= 0;
@@ -56,10 +56,10 @@ private:
 	volatile LONG _state;
 
 	// 세션 관리
-	LockFreeQueue<Session*> _enterQ;
-	std::vector<Session*> _members;
-	std::vector<Session*> _moveMembers;
-	std::vector<Session*> _releaseMembers;
+	LockFreeQueue<NetSession*> _enterQ;
+	std::vector<NetSession*> _members;
+	std::vector<NetSession*> _moveMembers;
+	std::vector<NetSession*> _releaseMembers;
 
 	// 프레임 관리
 	DWORD _frameInterval;

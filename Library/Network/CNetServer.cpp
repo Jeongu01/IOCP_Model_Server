@@ -29,7 +29,7 @@ CNetServer::~CNetServer()
 
 bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD activeCount, BOOL nagle, DWORD maxSessionCount)
 {
-	if (maxSessionCount == 0 || maxSessionCount > Session::INDEX_MASK + 1)
+	if (maxSessionCount == 0 || maxSessionCount > NetSession::INDEX_MASK + 1)
 	{
 		_log.Log(LogLevel::LEVEL_ERROR, L"Start failed. Invalid maxSessionCount:%u", maxSessionCount);
 		return false;
@@ -82,8 +82,8 @@ bool CNetServer::Start(const CHAR* ip, SHORT port, DWORD workerCount, DWORD acti
 		return false;
 	}
 
-	// Session 배열 세팅
-	_sessions = new Session[_maxSessionCount];
+	// NetSession 배열 세팅
+	_sessions = new NetSession[_maxSessionCount];
 	for (int i = (int)_maxSessionCount - 1; i >= 0; i--)
 		_indexStack.Push((DWORD)i);
 
@@ -207,7 +207,7 @@ int CNetServer::GetSessionCount()
 
 bool CNetServer::Disconnect(DWORD64 sessionID)
 {
-	Session* session = AcquireSession(sessionID);
+	NetSession* session = AcquireSession(sessionID);
 	if (session == nullptr)
 		return false;
 
@@ -219,7 +219,7 @@ bool CNetServer::Disconnect(DWORD64 sessionID)
 
 bool CNetServer::SendPacket(DWORD64 sessionID, Packet* packet)
 {
-	Session* session = AcquireSession(sessionID);
+	NetSession* session = AcquireSession(sessionID);
 	if (session == nullptr)
 		return false;
 
@@ -264,7 +264,7 @@ void CNetServer::RegisterGroup(CGroup* group, DWORD frameInterval)
 
 bool CNetServer::MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller)
 {
-	Session* session = AcquireSession(sessionID);
+	NetSession* session = AcquireSession(sessionID);
 	if (session == nullptr)
 		return false;
 
@@ -349,12 +349,12 @@ void CNetServer::AcceptThreadMain()
 			setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&optval, sizeof(optval));
 		}
 
-		Session* session = &_sessions[index];
-		DWORD64 sessionID = (++_sessionIDGenerator << Session::INDEX_BITS) | index;
+		NetSession* session = &_sessions[index];
+		DWORD64 sessionID = (++_sessionIDGenerator << NetSession::INDEX_BITS) | index;
 		session->Init(client_sock, sessionID, ipStr, port);
 
 		InterlockedIncrement(&session->ioCount);	// Accept 몫 참조 카운트
-		InterlockedAnd(&session->ioCount, ~Session::RELEASE_FLAG);
+		InterlockedAnd(&session->ioCount, ~NetSession::RELEASE_FLAG);
 		InterlockedIncrement(&_sessionCount);
 
 		CreateIoCompletionPort((HANDLE)client_sock, _hcp, sessionID, 0);
@@ -480,17 +480,17 @@ void CNetServer::FrameThreadMain()
 	}
 }
 
-Session* CNetServer::AcquireSession(DWORD64 sessionID)
+NetSession* CNetServer::AcquireSession(DWORD64 sessionID)
 {
-	DWORD index = (DWORD)(sessionID & Session::INDEX_MASK);
+	DWORD index = (DWORD)(sessionID & NetSession::INDEX_MASK);
 	if (index >= _maxSessionCount)
 		return nullptr;
 
-	Session* session = &_sessions[index];
+	NetSession* session = &_sessions[index];
 
 	LONG ioCount = InterlockedIncrement(&session->ioCount);
 
-	if ((ioCount & Session::RELEASE_FLAG) != 0 || session->sessionID != sessionID)
+	if ((ioCount & NetSession::RELEASE_FLAG) != 0 || session->sessionID != sessionID)
 	{
 		ReturnSession(session);
 		return nullptr;
@@ -499,15 +499,15 @@ Session* CNetServer::AcquireSession(DWORD64 sessionID)
 	return session;
 }
 
-void CNetServer::ReturnSession(Session* session)
+void CNetServer::ReturnSession(NetSession* session)
 {
 	if (InterlockedDecrement(&session->ioCount) == 0)
 		ReleaseSession(session);
 }
 
-void CNetServer::ReleaseSession(Session* session)
+void CNetServer::ReleaseSession(NetSession* session)
 {
-	if (InterlockedCompareExchange(&session->ioCount, Session::RELEASE_FLAG, 0) != 0)
+	if (InterlockedCompareExchange(&session->ioCount, NetSession::RELEASE_FLAG, 0) != 0)
 		return;
 
 	closesocket(session->sock);
@@ -533,7 +533,7 @@ void CNetServer::ReleaseSession(Session* session)
 	}
 }
 
-bool CNetServer::DisconnectSession(Session* session)
+bool CNetServer::DisconnectSession(NetSession* session)
 {
 	if (InterlockedExchange(&session->isDisconnecting, TRUE) == TRUE)
 		return false;
@@ -571,12 +571,12 @@ void CNetServer::GroupProc(CGroup* group)
 		group->Run();
 
 		// 그룹 이동
-		for (Session* session : group->_moveMembers)
+		for (NetSession* session : group->_moveMembers)
 			EnterGroup(session);
 		group->_moveMembers.clear();
 
 		// 세션 반환
-		for (Session* session : group->_releaseMembers)
+		for (NetSession* session : group->_releaseMembers)
 		{
 			InterlockedDecrement(&_sessionCount);
 			_indexStack.Push((DWORD)(session - _sessions));
@@ -590,7 +590,7 @@ void CNetServer::GroupProc(CGroup* group)
 	}
 }
 
-void CNetServer::EnterGroup(Session* session)
+void CNetServer::EnterGroup(NetSession* session)
 {
 	CGroup* target = session->targetGroup;
 	session->targetGroup = nullptr;
@@ -604,7 +604,7 @@ void CNetServer::EnterGroup(Session* session)
 * 송수신
 */
 
-void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
+void CNetServer::RecvProc(NetSession* session, DWORD cbTransferred)
 {
 	session->recvBuffer.MoveRear(cbTransferred);
 
@@ -645,7 +645,7 @@ void CNetServer::RecvProc(Session* session, DWORD cbTransferred)
 	ReturnSession(session);
 }
 
-void CNetServer::SendProc(Session* session, DWORD cbTransferred)
+void CNetServer::SendProc(NetSession* session, DWORD cbTransferred)
 {
 	InterlockedAdd64(&_sendMessageTotal, session->sendingCount);
 
@@ -658,7 +658,7 @@ void CNetServer::SendProc(Session* session, DWORD cbTransferred)
 	ReturnSession(session);
 }
 
-void CNetServer::RecvPost(Session* session)
+void CNetServer::RecvPost(NetSession* session)
 {
 	WSABUF wsabuf[2];
 	DWORD flags = 0;
@@ -704,7 +704,7 @@ void CNetServer::RecvPost(Session* session)
 		CancelIoEx((HANDLE)session->sock, (LPOVERLAPPED)&session->recvOverlapped);
 }
 
-void CNetServer::SendPost(Session* session)
+void CNetServer::SendPost(NetSession* session)
 {
 	while (true)
 	{
@@ -719,10 +719,10 @@ void CNetServer::SendPost(Session* session)
 			return;
 	}
 
-	WSABUF wsabuf[Session::MAX_SEND_PACKET];
+	WSABUF wsabuf[NetSession::MAX_SEND_PACKET];
 	int count = 0;
 	Packet* packet;
-	while (count < Session::MAX_SEND_PACKET
+	while (count < NetSession::MAX_SEND_PACKET
 		&& session->sendQ.Dequeue(packet))
 	{
 		session->sendingPackets[count] = packet;
@@ -760,7 +760,7 @@ void CNetServer::SendPost(Session* session)
 		CancelIoEx((HANDLE)session->sock, (LPOVERLAPPED)&session->sendOverlapped);
 }
 
-bool CNetServer::ParsePacket(Session* session, Packet*& packet)
+bool CNetServer::ParsePacket(NetSession* session, Packet*& packet)
 {
 	int useSize = session->recvBuffer.GetUseSize();
 	if (useSize < sizeof(NetServerHeader))
@@ -776,7 +776,7 @@ bool CNetServer::ParsePacket(Session* session, Packet*& packet)
 		{
 			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_CODE]);
 
-			char dump[Session::RECV_BUFFER_SIZE];
+			char dump[NetSession::RECV_BUFFER_SIZE];
 			int dumpLen = session->recvBuffer.Peek(dump, useSize);
 			_log.LogHex(LogLevel::LEVEL_DEBUG, (BYTE*)dump, dumpLen,
 				L"Bad packet code:0x%02X sessionID:%llu ip:%hs", 
@@ -792,7 +792,7 @@ bool CNetServer::ParsePacket(Session* session, Packet*& packet)
 		{
 			InterlockedIncrement64(&_netDisconnCount[NetDisconnectType::NET_DISCONN_BAD_LENGTH]);
 
-			char dump[Session::RECV_BUFFER_SIZE];
+			char dump[NetSession::RECV_BUFFER_SIZE];
 			int dumpLen = session->recvBuffer.Peek(dump, useSize);
 			_log.LogHex(LogLevel::LEVEL_DEBUG, (BYTE*)dump, dumpLen,
 				L"Bad packet length:%u (max:%d) sessionID:%llu ip:%hs",
