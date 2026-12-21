@@ -38,6 +38,7 @@ protected:
 
 	friend class CLanServer;
 	friend class CNetServer;
+	friend class LanClient;
 
 	friend class jeongu::LockFreeMemoryPool<Packet>;
 	friend class jeongu::LockFreeMemoryPoolTLS<Packet>;
