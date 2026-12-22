@@ -18,7 +18,7 @@ public:
 	DBExecutor(const DBExecutor&) = delete;
 	DBExecutor& operator=(const DBExecutor&) = delete;
 
-	bool Start(const char* host, const char* user, const char* passwd, const char* db, unsigned int port);
+	bool Start(const DBInfo& info);
 	void Stop();
 
 	bool PostJob(IDBJob* job);
@@ -39,6 +39,8 @@ private:
 	HANDLE _hIocp;
 	HANDLE _hThread;
 	bool _isRunning;
+
+	DBInfo _info;
 
 	Logger _log;
 

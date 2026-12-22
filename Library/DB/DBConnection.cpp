@@ -24,7 +24,7 @@ DBConnection::~DBConnection()
 	Disconnect();
 }
 
-bool DBConnection::Connect(const char* host, const char* user, const char* passwd, const char* db, unsigned int port)
+bool DBConnection::Connect(DBInfo& info)
 {
 	if (_connected)
 		return true;
@@ -40,17 +40,18 @@ bool DBConnection::Connect(const char* host, const char* user, const char* passw
 	mysql_options(&_mysql, MYSQL_OPT_READ_TIMEOUT, &READ_TIMEOUT_SEC);
 	mysql_options(&_mysql, MYSQL_OPT_WRITE_TIMEOUT, &WRITE_TIMEOUT_SEC);
 
-	if (mysql_real_connect(&_mysql, host, user, passwd, db, port, nullptr, CLIENT_MULTI_STATEMENTS) == nullptr)
+	if (mysql_real_connect(&_mysql, info.host.c_str(), info.user.c_str(), info.password.c_str(), 
+		info.database.c_str(), info.port, nullptr, CLIENT_MULTI_STATEMENTS) == nullptr)
 	{
 		s_log.Log(LogLevel::LEVEL_ERROR, 
 			L"connect failed. host:%hs port:%u db:%hs Error Code:%u %hs",
-			host, port, db, mysql_errno(&_mysql), mysql_error(&_mysql));
+			info.host, info.port, info.database, mysql_errno(&_mysql), mysql_error(&_mysql));
 		mysql_close(&_mysql);
 		return false;
 	}
 
 	s_log.Log(LogLevel::LEVEL_SYSTEM, L"DB Connected. host:%hs port:%u db:%hs thread:%u",
-		host, port, db, GetCurrentThreadId());
+		info.host, info.port, info.database, GetCurrentThreadId());
 	_connected = true;
 	return true;
 }
@@ -126,6 +127,9 @@ bool DBConnection::Commit() { return mysql_commit(&_mysql) == 0; }
 bool DBConnection::Rollback() { return mysql_rollback(&_mysql) == 0; }
 bool DBConnection::Ping() 
 { 
+	if (!_connected)
+		return false;
+
 	if (mysql_ping(&_mysql) == 0)
 		return true;
 

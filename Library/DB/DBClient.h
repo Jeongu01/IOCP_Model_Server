@@ -3,15 +3,6 @@
 #include <memory>
 #include <string>
 
-struct DBInfo
-{
-	std::string host;
-	std::string user;
-	std::string password;
-	std::string database;
-	unsigned int port;
-};
-
 enum class DBType
 {
 	Account,	// 회원 DB
@@ -57,7 +48,7 @@ public:
 		if (t_conn == nullptr)
 		{
 			std::unique_ptr<DBConnection> conn(new DBConnection());
-			if (false == conn->Connect(_info.host.c_str(), _info.user.c_str(), _info.password.c_str(), _info.database.c_str(), _info.port))
+			if (false == conn->Connect(_info))
 				return nullptr;
 
 			t_conn = std::move(conn);

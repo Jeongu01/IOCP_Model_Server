@@ -12,12 +12,14 @@ DBExecutor::~DBExecutor()
 	Stop();
 }
 
-bool DBExecutor::Start(const char* host, const char* user, const char* passwd, const char* db, unsigned int port)
+bool DBExecutor::Start(const DBInfo& info)
 {
 	if (_isRunning)
 		return false;
 
-	if (_db.Connect(host, user, passwd, db, port) == false)
+	_info = info;
+
+	if (_db.Connect(_info) == false)
 		return false;
 
 	_hIocp = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 1);
@@ -38,7 +40,7 @@ bool DBExecutor::Start(const char* host, const char* user, const char* passwd, c
 		return false;
 	}
 	
-	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Start. host:%hs port:%u db:%hs", host, port, db);
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Start. host:%hs port:%u db:%hs", _info.host, _info.port, _info.database);
 	_isRunning = true;
 	return true;
 }
