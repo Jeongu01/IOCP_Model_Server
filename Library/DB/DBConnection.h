@@ -27,7 +27,7 @@ public:
 	DBConnection(const DBConnection&) = delete;
 	DBConnection& operator=(const DBConnection&) = delete;
 
-	bool Connect(DBInfo& info);
+	bool Connect(const DBInfo& info);
 	void Disconnect();
 
 	bool Query(const char* format, ...);

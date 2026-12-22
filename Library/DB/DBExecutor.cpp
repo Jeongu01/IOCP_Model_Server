@@ -40,7 +40,7 @@ bool DBExecutor::Start(const DBInfo& info)
 		return false;
 	}
 	
-	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Start. host:%hs port:%u db:%hs", _info.host, _info.port, _info.database);
+	_log.Log(LogLevel::LEVEL_SYSTEM, L"DB thread Start. host:%hs port:%u db:%hs", _info.host.c_str(), _info.port, _info.database.c_str());
 	_isRunning = true;
 	return true;
 }

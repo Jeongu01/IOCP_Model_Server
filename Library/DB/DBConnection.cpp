@@ -24,7 +24,7 @@ DBConnection::~DBConnection()
 	Disconnect();
 }
 
-bool DBConnection::Connect(DBInfo& info)
+bool DBConnection::Connect(const DBInfo& info)
 {
 	if (_connected)
 		return true;
@@ -45,13 +45,13 @@ bool DBConnection::Connect(DBInfo& info)
 	{
 		s_log.Log(LogLevel::LEVEL_ERROR, 
 			L"connect failed. host:%hs port:%u db:%hs Error Code:%u %hs",
-			info.host, info.port, info.database, mysql_errno(&_mysql), mysql_error(&_mysql));
+			info.host.c_str(), info.port, info.database.c_str(), mysql_errno(&_mysql), mysql_error(&_mysql));
 		mysql_close(&_mysql);
 		return false;
 	}
 
 	s_log.Log(LogLevel::LEVEL_SYSTEM, L"DB Connected. host:%hs port:%u db:%hs thread:%u",
-		info.host, info.port, info.database, GetCurrentThreadId());
+		info.host.c_str(), info.port, info.database.c_str(), GetCurrentThreadId());
 	_connected = true;
 	return true;
 }
