@@ -108,7 +108,19 @@ void DBExecutor::DBThreadMain()
 		InterlockedDecrement(&_queueSize);
 
 		IDBJob* job = reinterpret_cast<IDBJob*>(overlapped);
-		if (!job->Exec(_db))
+
+		bool isConnected = _db.Ping();
+		if (!isConnected)
+		{
+			_db.Disconnect();
+			isConnected = _db.Connect(_info);
+		}
+
+		if (!isConnected)
+		{
+			_log.Log(LogLevel::LEVEL_ERROR, L"job dropped. DB not connected");
+		}
+		else if (!job->Exec(_db))
 		{
 			_log.Log(LogLevel::LEVEL_ERROR, L"job failed. Error Code:%u %hs SQL:%hs", _db.ErrorNo(), _db.Error(), _db.LastQuery());
 		}

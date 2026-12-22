@@ -29,6 +29,7 @@ private:
 	static unsigned int WINAPI DBThread(PVOID args);
 	void DBThreadMain();
 
+private:
 	enum : ULONG_PTR
 	{
 		KEY_JOB = 1,
