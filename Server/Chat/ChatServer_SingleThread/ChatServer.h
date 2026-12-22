@@ -90,6 +90,7 @@ private:
 	virtual void OnRelease(DWORD64 sessionID) override;
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) override;
 	virtual void OnError(int errorCode, std::wstring errorMsg) override;
+	virtual void OnMonitor(MonitorCollector& collector, PerformanceMonitor& performance) override;
 
 	void ProcessAccept(DWORD64 sessionID);
 	void ProcessRelease(DWORD64 sessionID);

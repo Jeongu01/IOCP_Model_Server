@@ -9,6 +9,9 @@
 #include "NetSession.h"
 #include "Logger.h"
 #include "IocpCore.h"
+#include "MonitorClient.h"
+#include "PerformanceMonitor.h"
+#include <memory>
 
 class CNetServer : private IIocpHandler
 {
@@ -64,11 +67,17 @@ public:
 	 */
 	bool MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller = NONE_GROUP);
 
+	/**
+	 * @brief 모니터링 서버 설정.
+	 */
+	void SetMonitor(const MonitorConfig& config);
+
 	virtual bool OnConnectionRequest(char* ip, USHORT port) = 0; // accept 직후 호출
 	virtual void OnAccept(DWORD64 sessionID) = 0; // (Client 정보 / SessionID / 기타등등) = 0; // Accept 후 접속처리 완료 후 호출
 	virtual void OnRelease(DWORD64 sessionID) = 0; // Release 후 호출
 	virtual void OnRecv(DWORD64 sessionID, Packet* packet) = 0; // 패킷 수신 완료 후 호출
 	virtual void OnError(int errorCode, std::wstring errorMsg) = 0;
+	virtual void OnMonitor(MonitorCollector& collector, PerformanceMonitor& performance) = 0;	// 보낼 항목을 collector에 담으면 라이브러리에서 전송
 
 	// 모니터링
 	LONG64 GetAcceptTotal() const { return _acceptTotal; }				// accpet 성공 횟수 
@@ -112,6 +121,10 @@ private:
 	void SendPost(NetSession* session);
 
 	bool ParsePacket(NetSession* session, Packet*& packet);
+	
+	// 모니터링
+	void RequestMonitor();
+	void MonitorProc();
 
 private:
 	IocpCore* _iocp;
@@ -127,6 +140,9 @@ private:
 	DWORD64 _sessionIDGenerator;
 
 	std::vector<CGroup*> _groups;
+
+	MonitorClient _monitorClient;
+	std::unique_ptr<PerformanceMonitor> _performanceMonitor;
 
 	Logger _log;
 

@@ -86,6 +86,14 @@ bool CNetServer::Start(IocpCore& iocp, const CHAR* ip, SHORT port, BOOL nagle, D
 
 	_isRunning = true;
 
+	// 모니터링 시작
+	_performanceMonitor = std::make_unique<PerformanceMonitor>();
+	if (_monitorClient.IsEnabled() && _monitorClient.Start(iocp) == false)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Monitor Client start failed.");
+		return false;
+	}
+
 	// Accept 스레드 생성
 	_acceptThread = (HANDLE)_beginthreadex(NULL, 0, AcceptThread, this, 0, NULL);
 	if (_acceptThread == NULL) 
@@ -140,6 +148,10 @@ void CNetServer::Stop()
 		_frameThread = NULL;
 		timeEndPeriod(1);
 	}
+
+	// 모니터링 종료
+	_monitorClient.Stop();
+	_performanceMonitor.reset();
 
 	// 남은 세션 끊기
 	for (DWORD i = 0; i < _maxSessionCount; i++)
@@ -256,6 +268,17 @@ bool CNetServer::MoveGroup(DWORD64 sessionID, CGroup* target, CGroup* caller)
 
 	ReturnSession(session);
 	return true;
+}
+
+void CNetServer::SetMonitor(const MonitorConfig& config)
+{
+	if (_isRunning)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"SetMonitor called while running");
+		jeongu::CrashDump::Crash();
+	}
+
+	_monitorClient.SetConfig(config);
 }
 
 unsigned int __stdcall CNetServer::AcceptThread(LPVOID arg)
@@ -387,6 +410,12 @@ void CNetServer::OnCompletion(OVERLAPPED* overlapped, DWORD transferred, DWORD e
 		GroupProc(CONTAINING_RECORD(netOverlapped, CGroup, _groupExecOverlapped));
 		break;
 	}
+	case NetCompletionType::MONITOR:
+	{
+		PRO_SCOPE(L"NetServer - MonitorProc");
+		MonitorProc();
+		break;
+	}
 	default:
 		_log.Log(LogLevel::LEVEL_ERROR, L"Unknown completion type:%d", (int)netOverlapped->type);
 		jeongu::CrashDump::Crash();
@@ -407,6 +436,16 @@ void CNetServer::FrameThreadMain()
 	{
 		DWORD64 now = GetTimeMs();
 		DWORD64 wait = 100;
+
+		if (_monitorClient.IsEnabled())
+		{
+			if (now >= _monitorClient._nextCollectTick)
+			{
+				RequestMonitor();
+				_monitorClient.UpdateTick(now);
+			}
+			wait = min(wait, _monitorClient._nextCollectTick - now);
+		}
 
 		for (CGroup* group : _groups)
 		{
@@ -774,4 +813,29 @@ bool CNetServer::ParsePacket(NetSession* session, Packet*& packet)
 
 	packet = recvPacket;
 	return true;
+}
+
+// 모니터링
+void CNetServer::RequestMonitor()
+{
+	if (InterlockedExchange(&_monitorClient._isCollecting, TRUE) == TRUE)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Monitor skipped. Previous MonitorProc not finished");
+		return;
+	}
+
+	if (_iocp->Post(this, &_monitorClient._monitorOverlapped.overlapped, 0) == false)
+	{
+		_log.Log(LogLevel::LEVEL_ERROR, L"Post(MONITOR) failed.");
+		jeongu::CrashDump::Crash();
+	}
+}
+
+void CNetServer::MonitorProc()
+{
+	_performanceMonitor->Update();
+	MonitorCollector& collector = _monitorClient.BeginCollect();
+	OnMonitor(collector, *_performanceMonitor);
+	_monitorClient.EndCollect();
+
 }

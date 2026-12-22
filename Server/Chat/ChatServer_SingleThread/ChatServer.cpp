@@ -97,6 +97,27 @@ void ChatServer::OnError(int errorCode, std::wstring errorMsg)
 {
 }
 
+void ChatServer::OnMonitor(MonitorCollector& collector, PerformanceMonitor& performance)
+{
+	// 채팅서버
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_SERVER_RUN, 1);
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_SERVER_CPU, (int)performance.ProcessTotal());
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_SERVER_MEM, (int)(performance.ProcessPrivateBytes() / 1024 / 1024));
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_SESSION, GetSessionCount());
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_PLAYER, (int)GetPlayerCount());
+	collector.AddTPS(dfMONITOR_DATA_TYPE_CHAT_UPDATE_TPS,GetUpdateTotal());
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_PACKET_POOL, (int)Packet::GetUseCount());
+	collector.Add(dfMONITOR_DATA_TYPE_CHAT_UPDATEMSG_POOL, (int)GetJobPoolUseCount());
+
+	// 서버 컴퓨터
+	collector.Add(dfMONITOR_DATA_TYPE_MONITOR_CPU_TOTAL, (int)performance.ProcessorTotal());
+	collector.Add(dfMONITOR_DATA_TYPE_MONITOR_NONPAGED_MEMORY, (int)(performance.NonpagedBytes() / 1024 / 1024));
+	collector.Add(dfMONITOR_DATA_TYPE_MONITOR_NETWORK_RECV, (int)(performance.NetworkRecvBytes() / 1024));
+	collector.Add(dfMONITOR_DATA_TYPE_MONITOR_NETWORK_SEND, (int)(performance.NetworkSendBytes() / 1024));
+	collector.Add(dfMONITOR_DATA_TYPE_MONITOR_AVAILABLE_MEMORY, (int)performance.AvailableMBytes());
+
+}
+
 void ChatServer::ProcessAccept(DWORD64 sessionID)
 {
 	Player* player = _playerPool.Alloc();

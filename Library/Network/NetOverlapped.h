@@ -8,6 +8,7 @@ enum class NetCompletionType
 	SEND,			// WSASend 완료
 	SEND_REQ,		// PQCS : 송신 요청
 	GROUP_EXEC,		// PQCS : 그룹 실행 요청
+	MONITOR,		// PQCS : 모니터링 요청
 };
 
 struct NetOverlapped
